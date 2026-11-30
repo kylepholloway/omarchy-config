@@ -592,7 +592,7 @@ export default class Spaces extends View {
             .text_color(t.dim).hover((s) => s.bg(tint + "33").text_color(t.foreground)).tooltip(`New agent or terminal in ${w.name}`)
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
-            .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "my-spaces", kind: "popup", width: 230, height: 200, props: { addFor: w.id } }); cx.notify(); })
+            .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "my-spaces", kind: "popup", width: 230, height: 250, props: { addFor: w.id } }); cx.notify(); })
             .child(svg("mods/workspace-chrome/plus.svg").size(12))),
       )
       .when(mine.length + shells.length > 0, (el) => el.child(this.cards(mine, t, tint, shells, w)));
@@ -725,6 +725,12 @@ export default class Spaces extends View {
     const icon = (a) => a.tint ? svg(a.icon).size(14).text_color(t.foreground) : image(a.icon).size(14);
     return v_flex().w_full().bg(t.popover).p(5).text_size(12.8).id("add-menu").track_focus(this.handle)
       .child(div().px(9).pt(4).pb(4).text_size(11).text_color(t.dim).truncate().child(`New in ${s?.name ?? "project"}`))
+      // A piece of factory work (docs/factory.md): a Claude dispatcher that asks what to build.
+      .child(row("add-work", svg("mods/factory/factory.svg").size(14).text_color(t.foreground), "New piece of work", {
+        name: "Dispatcher", argv: ["claude", "--permission-mode", "auto"],
+        task: `You are the factory dispatcher for the ${s?.name ?? "current"} project (Herdr space "${s?.name ?? ""}"). Use the factory skill: find the project file whose space is "${s?.name ?? ""}" (if none fits, say so and offer to write one), then ask Kyle what he wants built, and plan it.`,
+      }))
+      .child(div().h(1).mx(4).my(4).bg(t.border))
       .children(this.agentChoices.map((a) => row(`add-${a.key}`, icon(a), a.name, { name: a.name, argv: a.run })))
       .child(row("add-terminal", svg("icons/shell.svg").size(14), "Terminal", {}));
   }

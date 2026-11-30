@@ -22,6 +22,12 @@ agents in `~/.claude/agents` (Skillshare links them from omarchy-config `ai/agen
 
 ## As the dispatcher
 
+Kyle usually starts you from a project's **+** menu in Herdr ("New piece of work"), which tells
+you the project's Herdr space. Find the project file in `projects/` whose `space` matches. If
+there is none, offer to write one (folder per machine from `hostname -s`, the space, the repos
+with their base branches, the rules file, the tracker), and commit it in omarchy-config: this
+skill's folder is a link into that repo.
+
 1. Understand the request. Read enough of the project (its rules, the repos involved, the
    tracker if there is one) to plan it well. Ask Kyle only what you can't find out.
 2. `$F new <project> <slug> --title "<title>"`, then fill in its `plan.toml`:

@@ -9,12 +9,19 @@ import { props, closeOverlay, run, theme, window, exec, appHome, checking } from
 const DOT = { error: "blocked", warning: "working", success: "done", info: "accent" };
 
 // While Herdr isn't the focused window, its notifications also go to Omarchy's own
-// notification center (notify-send). Clicking one there runs the toast's action (usually:
+// notification center (notify-send; on macOS its notification center through osascript). Clicking one there runs the toast's action (usually:
 // go to the agent) and brings Herdr forward. The in-app toast still shows as before.
 export default class Toast extends View {
   init(_props, cx) {
     const p = props() ?? {};
     if (checking() || window()?.active) return;
+    if (window()?.platform === "macos") {
+      // macOS: its own notification center. A notification sent this way can't run an action
+      // when clicked, so the in-app toast stays the place to act.
+      const q = (v) => JSON.stringify(String(v ?? ""));
+      exec("osascript", ["-e", `display notification ${q(p.body)} with title ${q(p.title ?? "Herdr")} sound name "Glass"`]).catch(() => null);
+      return;
+    }
     const icon = p.icon ? (p.icon.startsWith("/") ? p.icon : `${appHome()}/${p.icon}`) : "";
     const urgency = p.level === "error" ? "critical" : "normal";
     const args = ["-a", "Herdr", "-u", urgency, ...(icon && !icon.endsWith(".svg") ? ["-i", icon] : []),

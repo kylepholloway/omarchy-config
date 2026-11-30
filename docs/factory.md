@@ -16,6 +16,20 @@ and shared rules.
 From Paperclip it keeps one idea: the main agent routes work to the right specialist, and
 the specialist decides the flow. Not the org chart, the heartbeats or the cost.
 
+## How to start a piece of work
+
+1. In the sidebar, click a project's **+** and choose **New piece of work**. A Claude
+   dispatcher starts in that project and asks what you want built. (Or tell any Claude
+   session "dispatch this: ..." in the project; the factory skill picks it up.)
+2. Answer its questions. It writes the plan and opens it as a **Plan** tab.
+3. Read it, then click **Approve**, or type what to change and click **Request changes**.
+4. After approval it becomes the lead (or starts one), makes worktrees and starts the
+   builders and reviewers as Herdr agents. Watch them in the sidebar cards and the
+   **Factory** panel; it checks in every 10 to 15 minutes and tells you one line each time.
+5. Anything that needs you lands in the **Factory** panel's **Inbox**, raises a notification,
+   and counts on the **Factory** button in the top bar.
+6. When a lane is done, the lead opens its pull request; merging stays yours.
+
 ## The shape
 
 ```
@@ -278,7 +292,8 @@ piece of work. Nothing it uses is moved or changed until then.
 | The skill a dispatcher or lead follows | `ai/skills/factory/SKILL.md` | Written |
 | Factory panel, three tabs. **Inbox:** questions (`Needs Kyle:`), blocked lanes, rulings, plans to approve, any agent that needs you. **Agents:** every running agent as a card (its factory step, lane, role and model when it is one); click to go to it. **Work:** every piece of work, its lanes and steps | `config/herdr-app/mods/factory`, the **Factory** button in the top bar | Built (`factory board` feeds it) |
 | Plan view: PLAN.md rendered with Approve and Request changes, which answer the dispatcher's session | `factory review <work>` opens it as a tab | Built |
-| Trackers, the dispatcher's ticket creation, home server | | Not yet |
+| Inbox counter on the Factory button; a notification per new inbox item (desktop notifications on macOS too); **New piece of work** in each project's + menu | `my-tabs`, `my-toast`, `my-spaces` | Built |
+| Trackers, the dispatcher's ticket creation, the flow graph, home server | | Not yet |
 
 **Smoke test, November 30, 2026:** a one-lane docs change in a throwaway repo. Planned,
 rendered to `PLAN.md`, approved, given a worktree; the launcher refused a Claude review of a

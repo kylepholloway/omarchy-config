@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
+import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, exec, appHome, agents, notify, checking } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -27,13 +27,45 @@ function label(tab, lead) {
   return (tab.name === prog || !tab.named) && telling ? live : base;
 }
 
+// The factory's inbox (docs/factory.md): checked every 30 seconds so the Factory button can show
+// how many things wait on Kyle, and each new one is posted as a notification that opens the panel.
+const FACTORY = `${appHome().replace(/\/\.config\/herdr-app\/?$/, "")}/.agents/skills/factory/bin/factory`;
+const itemKey = (i) => [i.kind, i.work, i.lane ?? "", i.step ?? "", i.title].join("|");
+
 export default class Tabs extends View {
-  init() {
+  init(_props, cx) {
+    this.inbox = [];
+    try { this.seen = new Set(JSON.parse(localStorage.getItem("factory.seen") ?? "[]")); } catch { this.seen = new Set(); }
+    if (cx && !checking()) {
+      this.checkInbox(cx);
+      cx.timer.every(30000, (cx) => this.checkInbox(cx));
+    }
     this.pressed = null;
     this.scroll = ScrollHandle.new();
     try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
     if (!this.panels || typeof this.panels !== "object" || Array.isArray(this.panels)) this.panels = {};
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
+  }
+
+  checkInbox(cx) {
+    cx.spawn(async (cx) => {
+      const r = await exec("python3", [FACTORY, "board"], { timeout: 60000 }).catch(() => null);
+      if (r?.code !== 0) return;
+      let items;
+      try { items = JSON.parse(r.stdout).inbox ?? []; } catch { return; }
+      const fresh = items.filter((i) => !this.seen.has(itemKey(i)));
+      for (const i of fresh) {
+        notify({ title: i.title, body: i.detail ?? "", level: i.kind === "plan" ? "info" : "warning",
+          action: { name: "layout.show", args: { id: "factory-panel" } } });
+        this.seen.add(itemKey(i));
+      }
+      // Forget items that left the inbox, so one that comes back is news again.
+      const live = new Set(items.map(itemKey));
+      for (const k of [...this.seen]) if (!live.has(k)) this.seen.delete(k);
+      localStorage.setItem("factory.seen", JSON.stringify([...this.seen]));
+      this.inbox = items;
+      cx.notify();
+    });
   }
 
   // One tab per wheel notch. A touchpad or smooth-scrolling mouse sends many
@@ -160,11 +192,15 @@ export default class Tabs extends View {
     // Factory: the software factory's work, lanes and steps (mods/factory, docs/factory.md).
     const factory = find(root, "factory-panel");
     const factoryOn = factory && !factory.hidden;
+    const waiting = this.inbox.length + agents().filter(a => a.status === "blocked").length;
     const factoryButton = h_flex().id("panel-factory").h(26).px(8).gap(5).flex_none().items_center().rounded(6)
       .text_size(12).bg(factoryOn ? t.selected : t.chrome).text_color(factoryOn ? t.foreground : t.muted)
       .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
       .on_click(() => run("layout.toggle", { id: "factory-panel" }))
-      .child(svg("mods/my-tabs/factory.svg").size(14)).child("Factory");
+      .child(svg("mods/my-tabs/factory.svg").size(14)).child("Factory")
+      // Waiting on Kyle: the factory's inbox plus any agent that needs him right now.
+      .when(waiting > 0, el => el.child(div().min_w(16).h(16).px(4).flex().items_center().justify_center().rounded(8)
+        .bg(t.blocked ?? t.ansi3).text_color(t.background).text_size(10.5).font_bold().child(String(waiting))));
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => this.wheel(e))
