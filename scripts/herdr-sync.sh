@@ -12,7 +12,7 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="$REPO/config/herdr-app"
 LIVE="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
-MODS=(my-spaces Home my-tabs my-toast)
+MODS=(my-spaces Home my-tabs my-toast fleet)
 FILES=(layouts/brands.json settings.json)
 # Shortcuts follow the platform: macOS keeps the cmd keys (cmd-c/cmd-v), Linux Omarchy's.
 if [[ $(uname -s) == Darwin ]]; then KEYS=keys.mac.json; else KEYS=keys.json; fi

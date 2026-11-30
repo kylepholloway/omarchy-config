@@ -129,6 +129,13 @@
                       "content": {
                         "mod": "changes"
                       }
+                    },
+                    {
+                      "id": "fleet",
+                      "type": "block",
+                      "content": {
+                        "mod": "fleet"
+                      }
                     }
                   ],
                   "active": "files"
