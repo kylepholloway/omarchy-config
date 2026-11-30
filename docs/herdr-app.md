@@ -66,6 +66,7 @@ project's coding agents as cards. It replaces Herdr's separate Agents panel.
 | `config/herdr-app/mods/my-tabs/` | `~/.config/herdr-app/mods/my-tabs` | copy |
 | `config/herdr-app/mods/my-toast/` | `~/.config/herdr-app/mods/my-toast` | copy |
 | `config/herdr-app/layouts/brands.json` | `~/.config/herdr-app/layouts/brands.json` | copy (Herdr rewrites it) |
+| (Skillshare-managed) | `~/.config/herdr-app/mods/skillshare` | `skillshare plugin`, see [skills.md](skills.md) |
 
 - `mods/my-spaces/brands.js` is the one place to edit: each brand's name, logo, color,
   matching words and folder. Edits to the live copy apply at once.

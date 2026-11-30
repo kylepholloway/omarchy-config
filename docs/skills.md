@@ -1,0 +1,56 @@
+# Skills and agents: one library above every project
+
+Set up November 30, 2026, as the first layer of the Herdr software factory. Skills and agents
+live in this repo, under `ai/`, not in any project. [Skillshare](https://skillshare.runkids.cc)
+links them into every AI tool on the machine, so the same ones work in every project, whatever
+the tool or model.
+
+| Repo path | What |
+|---|---|
+| `ai/skills/<name>/SKILL.md` | A skill: the open format Claude Code, Codex, OpenCode, Gemini and Copilot all read |
+| `ai/agents/<name>.md` | An agent: role, instructions, tools. Claude Code and OpenCode read these; Codex doesn't yet |
+| `ai/skills/.metadata.json` | Skillshare's record of where installed skills came from, for updates |
+
+Skillshare links (merge mode) each skill into `~/.claude/skills`, `~/.agents/skills` (the
+shared folder Codex and others read), `~/.config/opencode/skills`, `~/.gemini/skills`,
+`~/.gemini/config/skills` (Antigravity) and `~/.copilot/skills`. Edit a skill in the repo and
+every tool sees it. Folders already in those places that aren't from here are left alone
+(the Claude app's own `synced` skills, Catenary's two in OpenCode).
+
+Today: `context7-mcp`, `find-skills` and `skillshare` (Skillshare's own, so agents can run it).
+
+## Every day
+
+- **Add a skill:** make `ai/skills/<name>/SKILL.md`, then `skillshare sync`. Or install one from
+  GitHub with the Herdr panel's Install (it audits the skill first) or
+  `skillshare install <repo>`; it lands in `ai/skills`.
+- **Commit** like any other change in this repo. Don't use the panel's Source → "Commit and
+  push" or "Sync both ways": the source sits inside this repo, so those would commit the
+  whole repo.
+- **The Herdr panel:** the skillshare button at the right of the top bar. It shows what needs a
+  sync or an update and can update, disable, uninstall and hand a skill to the focused agent
+  for an audit.
+
+## Another machine
+
+```sh
+git -C ~/Work/Personal/omarchy-config pull
+~/Work/Personal/omarchy-config/scripts/herdr-sync.sh pull
+```
+
+`herdr-sync.sh pull` installs nothing itself: install Skillshare first (`brew install
+skillshare` on the Mac; on Linux `curl -fsSL
+https://raw.githubusercontent.com/runkids/skillshare/main/install.sh | sh`). Then it points
+Skillshare at this machine's copy of `ai/skills` (its `~/.config/skillshare/config.yaml` is per
+machine, since the repo's path differs), runs `skillshare sync`, and installs the Herdr panel's
+files if they're missing. MCP servers and hooks stay per machine, outside git, by Skillshare's
+design.
+
+## The Herdr panel
+
+`mods/skillshare` is installed and updated by Skillshare (`skillshare plugin update skillshare
+-g`, or the panel's own Update panel button), not copied by `herdr-sync.sh`. Skillshare can't
+place it in the Brands layout by itself (our sidebar and tab bar are custom), so
+`layouts/brands.json` carries its two nodes, per its recipe: `skillshare-toggle` beside the
+tab bar (inside a `tabs-row` row) and the `skillshare-panel` column beside the work area,
+outside the Files/Changes `panel` stack.

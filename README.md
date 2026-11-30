@@ -68,6 +68,8 @@ Run `python scripts/verify-herdr-theme-sync.py` for isolated bridge checks.
 
 Herdr's **Brands** layout (Projects sidebar with company logos, brand colors and
 agent cards) lives in `config/herdr-app/`; see [docs/herdr-app.md](docs/herdr-app.md).
+Skills and agents shared by every AI tool and project live in `ai/`, linked in by
+Skillshare; see [docs/skills.md](docs/skills.md).
 
 Apple Music is [Sidra](https://github.com/wimpysworld/sidra) (`sidra-bin`, AUR), a native
 client with Widevine. Omarchy's built-in Media bar widget (`omarchy.media`) shows and controls

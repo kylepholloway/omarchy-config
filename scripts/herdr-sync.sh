@@ -23,6 +23,22 @@ EXCLUDES=(--exclude gpui-kit.d.ts --exclude jsconfig.json --exclude __pycache__ 
 # HERDR_THEME, default banana-blueberry (keep it on the theme Omarchy uses).
 on_omarchy() { command -v omarchy >/dev/null 2>&1; }
 
+# Skills and agents above every project (docs/skills.md): Skillshare links ai/skills and
+# ai/agents into each AI tool. Its config.yaml is per machine (the repo's path differs), so
+# set it up when it points elsewhere, then sync. The Herdr panel is Skillshare-managed
+# (`skillshare plugin update skillshare -g`), not copied from here; brands.json places it.
+PANEL=https://github.com/runkids/skillshare/tree/main/herdr/skillshare-mod
+skills_pull() {
+  if ! command -v skillshare >/dev/null; then
+    echo "skillshare not installed (brew install skillshare); skills not synced"; return 0
+  fi
+  if ! grep -qF "skills: $REPO/ai/skills" "$HOME/.config/skillshare/config.yaml" 2>/dev/null; then
+    skillshare init --source "$REPO/ai/skills" --no-copy --no-git --skill --all-targets --mode merge </dev/null | tail -3
+  fi
+  skillshare sync </dev/null | tail -2
+  [[ -d $LIVE/mods/skillshare ]] || skillshare plugin add "$PANEL" --target herdr-app -g --no-place </dev/null | tail -1
+}
+
 case "${1:-}" in
   pull)
     mkdir -p "$LIVE/mods" "$LIVE/layouts"
@@ -38,6 +54,7 @@ case "${1:-}" in
     [[ -L $LIVE/keys.json ]] && rm -f "$LIVE/keys.json"
     cp -p "$SRC/$KEYS" "$LIVE/keys.json"
     on_omarchy || python3 "$REPO/scripts/herdr-theme.py" "${HERDR_THEME:-banana-blueberry}"
+    skills_pull
     if command -v herdr-app >/dev/null; then
       for m in "${MODS[@]}"; do herdr-app check "$LIVE/mods/$m" 2>&1 | tail -1; done
     fi
