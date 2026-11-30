@@ -1,7 +1,8 @@
 // Factory: three tabs. Inbox: what waits on Kyle (questions, blocked lanes, rulings, plans to
 // approve, any agent that needs him). Agents: every running agent as a card, with its factory
 // role, lane and model when it is one. Work: every piece of software-factory work
-// (docs/factory.md), its lanes, and each lane's steps with their state and model. It reads `factory board` (the factory skill's tool), so it
+// (docs/factory.md), its lanes, and each lane's steps with their state and model.
+// Plans, results and briefs open rendered, as a tab (openDoc). It reads `factory board` (the factory skill's tool), so it
 // shows exactly what the lead sees. Click a running step to go to its agent; click a work's
 // title to open its PLAN.md beside the focused pane.
 //
@@ -16,6 +17,33 @@ import { theme, run, exec, appHome, layout, props, agents } from "herdr";
 const HOME = appHome().replace(/\/\.config\/herdr-app\/?$/, "");
 const TOOL = `${HOME}/.agents/skills/factory/bin/factory`;
 const HC = `${HOME}/.local/bin/hc`; // the app's PATH may not have ~/.local/bin
+// A result file reads as lines (one fact per line), so keep its line breaks, and turn its
+// first line (VERDICT / HANDOFF / RULING) into a heading.
+function prettyResult(text) {
+  const lines = text.split("\n");
+  const first = lines.findIndex((l) => l.trim());
+  const m = first >= 0 && /^(VERDICT|HANDOFF|RULING):\s*(.*)$/.exec(lines[first].trim());
+  if (m) {
+    const rest = m[2];
+    const sha = (/\bat ([0-9a-f]{7,40})\b/.exec(rest) ?? [])[1];
+    const stage = (/\(([^)]+)\)\s*$/.exec(rest) ?? [])[1];
+    const word = m[1] === "RULING" ? `Ruling: ${rest}`
+      : /^APPROVE/i.test(rest) ? "✓ Approved" : /^CHANGES/i.test(rest) ? "✗ Changes requested"
+      : /^ESCALATE/i.test(rest) ? "! Escalated" : /^DONE/i.test(rest) ? "✓ Done" : /^BLOCKED/i.test(rest) ? "! Blocked" : rest;
+    lines[first] = `## ${word}${stage ? ` · ${stage}` : ""}${sha ? ` · \`${sha.slice(0, 9)}\`` : ""}\n`;
+  }
+  let code = false;
+  return lines.map((l) => {
+    if (/^\s*```/.test(l)) code = !code;
+    return code || !l.trim() || /^#/.test(l) ? l : `${l}  `;
+  }).join("\n");
+}
+
+// Open a markdown file rendered, as a tab: the Plan view for a plan, read-only for results.
+function openDoc(path, title, extra = {}) {
+  run("tab.new", { name: title, mod: "factory", focus: true, props: { plan: path, tool: TOOL, ...extra } });
+}
+
 const MARK = { waiting: "·", running: "▶", approved: "✓", changes: "✗", blocked: "!", skipped: "–" };
 
 export default class Factory extends View {
@@ -55,11 +83,13 @@ export default class Factory extends View {
   step(t, s, i) {
     const color = this.tone(t, s.status);
     const live = s.status === "running" && s.agent;
+    const done = !live && s.result;
     return h_flex().id(`step-${i}-${s.id}`).h(22).px(7).gap(5).items_center().rounded(6).flex_none()
       .border(1).border_color(color + "66").bg(s.status === "running" ? color + "1f" : "#00000000")
       .text_size(11.5).text_color(s.status === "waiting" ? t.muted : t.foreground)
-      .tooltip(`${s.role} on ${s.model} · ${s.status}${s.round ? ` · round ${s.round}` : ""}${s.note ? `\n${s.note}` : ""}${s.sha ? `\nat ${s.sha.slice(0, 9)}` : ""}${live ? "\nClick to go to its agent" : ""}`)
+      .tooltip(`${s.role} on ${s.model} · ${s.status}${s.round ? ` · round ${s.round}` : ""}${s.note ? `\n${s.note}` : ""}${s.sha ? `\nat ${s.sha.slice(0, 9)}` : ""}${live ? "\nClick to go to its agent" : done ? "\nClick to read its result" : ""}`)
       .when(Boolean(live), (el) => el.cursor_pointer().hover((st) => st.bg(color + "33")).on_click(() => run("pane.focus", { terminal: s.agent })))
+      .when(Boolean(done), (el) => el.cursor_pointer().hover((st) => st.bg(color + "33")).on_click(() => openDoc(s.result, `${s.id} result`)))
       .child(div().text_color(color).font_bold().child(MARK[s.status] ?? "·"))
       .child(div().child(s.id))
       .child(div().text_size(10.5).text_color(t.dim).child(s.model === "claude" ? "Claude" : "Codex"));
@@ -77,13 +107,18 @@ export default class Factory extends View {
   }
 
   work(t, w) {
-    const open = () => run("pane.split", { direction: "right", argv: ["sh", "-c", `command -v glow >/dev/null && glow -p '${w.plan}' || less '${w.plan}'`] });
+    const ref = `${w.project}/${w.id}`;
+    const open = () => openDoc(w.plan, "Plan", { work: ref, dispatcher: w.dispatcher });
     const status = w.status === "planning" ? "waiting for Kyle" : w.status;
     return v_flex().gap(7).pb(14).mb(4).border_b(1).border_color(t.border)
-      .child(h_flex().id(`work-${w.id}`).gap(8).items_center().cursor_pointer().on_click(open).tooltip(`${w.path}\nClick to open PLAN.md`)
-        .child(div().flex_1().min_w(0).truncate().text_size(13.5).font_semibold().text_color(t.foreground).child(w.title))
+      .child(h_flex().gap(8).items_center()
+        .child(div().id(`work-${w.id}`).flex_1().min_w(0).truncate().text_size(13.5).font_semibold().text_color(t.foreground)
+          .cursor_pointer().on_click(open).tooltip(`${w.path}\nClick to open its plan`).child(w.title))
         .child(div().flex_none().px(7).py(1).rounded(8).text_size(11)
-          .bg(w.status === "planning" ? (t.blocked ?? t.ansi3) + "33" : t.selected).text_color(t.muted).child(status)))
+          .bg(w.status === "planning" ? (t.blocked ?? t.ansi3) + "33" : t.selected).text_color(t.muted).child(status))
+        .child(h_flex().id(`open-${w.id}`).flex_none().h(22).px(8).items_center().rounded(6).cursor_pointer()
+          .border(1).border_color(t.border).text_size(11.5).text_color(t.foreground)
+          .hover((st) => st.bg(t.hover)).on_click(open).child("Open plan")))
       .child(div().text_size(11).text_color(t.dim).truncate().child(`${w.project} · ${w.last}`))
       .children(w.lanes.map((l) => this.lane(t, w, l)));
   }
@@ -103,7 +138,8 @@ export default class Factory extends View {
   readPlan(cx) {
     cx.spawn(async (cx) => {
       const r = await exec("cat", [this.plan], { timeout: 10000 }).catch(() => null);
-      const text = r?.code === 0 ? r.stdout : `Couldn't read ${this.plan}.`;
+      const raw = r?.code === 0 ? r.stdout : `Couldn't read ${this.plan}.`;
+      const text = /PLAN\.md$/.test(this.plan) ? raw : prettyResult(raw);
       if (text !== this.body) { this.body = text; cx.notify(); }
     });
   }
@@ -129,7 +165,8 @@ export default class Factory extends View {
   }
 
   renderPlan(t) {
-    const waiting = /\| \*\*Status\*\* \| Waiting for Kyle/.test(this.body ?? "");
+    const isPlan = /PLAN\.md$/.test(this.plan);
+    const waiting = isPlan && /\| \*\*Status\*\* \| Waiting for Kyle/.test(this.body ?? "");
     const button = (id, label, primary, action) => h_flex().id(id).h(32).px(14).items_center().rounded(7).flex_none()
       .text_size(12.5).font_medium().cursor_pointer()
       .bg(primary ? t.accent : t.chrome).text_color(primary ? t.background : t.foreground)
@@ -139,14 +176,14 @@ export default class Factory extends View {
       .child(v_flex().id("plan-body").flex_1().min_h(0).overflow_y_scrollbar()
         .child(v_flex().w_full().max_w(860).mx_auto().px(32).py(26)
           .child(this.body === null ? div().text_color(t.dim).child("Reading the plan…") : TextView.markdown("plan-md", this.body).selectable(true))))
-      .child(v_flex().flex_none().gap(8).px(20).py(12).border_t(1).border_color(t.border).bg(t.chrome)
+      .when(isPlan, (el) => el.child(v_flex().flex_none().gap(8).px(20).py(12).border_t(1).border_color(t.border).bg(t.chrome)
         .when(Boolean(this.sent), (el) => el.child(div().text_size(12).text_color(this.sent?.startsWith("Couldn't") ? t.ansi1 : t.ansi2).child(this.sent)))
         .when(!waiting && !this.sent, (el) => el.child(div().text_size(12).text_color(t.dim).child("This plan is already approved.")))
         .when(waiting, (el) => el.child(h_flex().gap(8).items_center()
           .child(h_flex().h(32).flex_1().min_w(0).px(10).items_center().rounded(7).border(1).border_color(t.border).bg(t.background)
             .child(Input.new(this.changes).flex_1().min_w(0).h_full().text_size(12.5).text_color(t.foreground)))
           .child(button("plan-changes", "Request changes", false, (cx) => this.answer(cx, "changes")))
-          .child(button("plan-approve", "Approve", true, (cx) => this.answer(cx, "approve"))))));
+          .child(button("plan-approve", "Approve", true, (cx) => this.answer(cx, "approve")))))));
   }
 
   // ---------------------------------------------------------------- the board
@@ -181,9 +218,12 @@ export default class Factory extends View {
       const [glyph, color] = look[it.kind] ?? ["·", t.dim];
       const open = () => {
         if (it.pane) return run("pane.focus", { pane: it.pane });
-        if (it.kind === "plan") return exec("python3", [TOOL, "review", it.work], { timeout: 60000 });
+        if (it.kind === "plan") {
+          const w = (this.data?.works ?? []).find((x) => `${x.project}/${x.id}` === it.work);
+          return openDoc(it.open, "Plan", { work: it.work, dispatcher: w?.dispatcher });
+        }
         if (it.kind === "ruling") { this.tab = "work"; return; }
-        if (it.open) run("pane.split", { direction: "right", argv: ["sh", "-c", `command -v glow >/dev/null && glow -p '${it.open}' || less '${it.open}'`] });
+        if (it.open) openDoc(it.open, it.step ? `${it.step} result` : "Result");
       };
       return h_flex().id(`inbox-${i}`).gap(10).px(10).py(9).rounded(8).items_start().cursor_pointer()
         .border(1).border_color(color + "55").bg(color + "0d").hover((s) => s.bg(color + "1f"))
@@ -231,7 +271,7 @@ export default class Factory extends View {
     const works = this.data?.works ?? [];
     const inboxCount = this.inboxItems().length;
     this.tab ??= inboxCount ? "inbox" : "agents";
-    const tabs = [["inbox", "Inbox", inboxCount], ["agents", "Agents", agents().length], ["work", "Work", works.length]];
+    const tabs = [["inbox", "Inbox", inboxCount], ["agents", "Agents", agents().length], ["work", "Runs", works.length]];
     const tabEl = ([id, name, n]) => h_flex().id(`tab-${id}`).h(28).px(9).gap(5).items_center().rounded(6).cursor_pointer()
       .bg(this.tab === id ? t.selected : "#00000000").text_color(this.tab === id ? t.foreground : t.muted).text_size(12)
       .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { this.tab = id; if (id !== "agents") this.load(cx); cx.notify(); })

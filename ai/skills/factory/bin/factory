@@ -576,6 +576,14 @@ def cmd_review(a):
     print(f"Plan view open ({r.get('tab', '')}); the buttons answer {st.get('dispatcher') or 'nobody: approve with factory approve'}")
 
 
+def kept_result(w, lane, step):
+    """The lane's copy of a step's result file, if it has one."""
+    if not step.get("result"):
+        return None
+    kept = w / "lanes" / lane / "results" / Path(step["result"]).name
+    return str(kept) if kept.exists() else None
+
+
 def cmd_board(_a):
     """Every piece of work as one JSON document, for the Herdr Factory panel."""
     works = []
@@ -593,8 +601,8 @@ def cmd_board(_a):
         for lane, ls in refresh(w).items():
             out.append({"id": lane, "title": ls.get("title", lane), "repo": ls.get("repo"), "round": ls.get("round", 0),
                         "builder": ls.get("builder"), "next": next_action(ls, flow(ls["flow"])),
-                        "steps": [{k: s.get(k) for k in ("id", "role", "model", "status", "round", "agent", "note", "sha")}
-                                  for s in ls["steps"]]})
+                        "steps": [{**{k: s.get(k) for k in ("id", "role", "model", "status", "round", "agent", "note", "sha")},
+                                   "result": kept_result(w, lane, s)} for s in ls["steps"]]})
         last = ""
         if (w / "log.md").exists():
             last = next((l[2:] for l in (w / "log.md").read_text().splitlines() if l.startswith("- ")), "")
