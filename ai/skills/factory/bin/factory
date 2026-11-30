@@ -603,10 +603,27 @@ def cmd_board(_a):
                         "builder": ls.get("builder"), "next": next_action(ls, flow(ls["flow"])),
                         "steps": [{**{k: s.get(k) for k in ("id", "role", "model", "status", "round", "agent", "note", "sha")},
                                    "result": kept_result(w, lane, s)} for s in ls["steps"]]})
+        if not out and plan.get("lanes"):
+            # Not approved yet: show the planned lines, every station waiting.
+            ros = roster()
+            for ln in plan["lanes"]:
+                spec = ros.get(ln.get("specialist"), {})
+                builder = ln.get("builds_with", spec.get("builds_with", "codex"))
+                try:
+                    fl = flow(ln.get("flow", spec.get("flow", "code")))
+                except SystemExit:
+                    continue
+                out.append({"id": ln["id"], "title": ln.get("title", ln["id"]), "repo": ln.get("repo"), "round": 0,
+                            "builder": builder, "planned": True, "next": f"{ln.get('specialist', '')} · after approval",
+                            "steps": [{"id": st["id"], "role": st["role"], "status": "waiting", "round": 0,
+                                       "model": OTHER[builder] if st.get("review") else builder} for st in fl["steps"]]})
         last = ""
         if (w / "log.md").exists():
             last = next((l[2:] for l in (w / "log.md").read_text().splitlines() if l.startswith("- ")), "")
-        works.append({"project": w.parent.name, "id": w.name, "title": title, "status": st["status"],
+        pfile = SKILL / "projects" / f"{w.parent.name}.toml"
+        pname = load_toml(pfile).get("name", w.parent.name) if pfile.exists() else w.parent.name
+        works.append({"project": w.parent.name, "project_name": pname, "created": st.get("created"),
+                      "id": w.name, "title": title, "status": st["status"],
                       "path": str(w), "plan": str(w / "PLAN.md"), "last": last, "lanes": out,
                       "dispatcher": st.get("dispatcher"), "planned": planned, "size": plan.get("size", "")})
     print(json.dumps({"works": works, "inbox": inbox(works), "host": HOST}))

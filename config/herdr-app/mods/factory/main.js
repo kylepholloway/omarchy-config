@@ -10,9 +10,9 @@
 // dispatcher's PLAN.md rendered, with Approve and Request changes. Both answer the dispatcher's
 // own session (props.dispatcher, its Herdr terminal) with `hc send`, so it carries on from there.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, TextView, InputState, Input } from "gpui-base";
-import { theme, run, exec, appHome, layout, props, agents } from "herdr";
+import { theme, run, exec, appHome, layout, props, agents, shared } from "herdr";
 
 const HOME = appHome().replace(/\/\.config\/herdr-app\/?$/, "");
 const TOOL = `${HOME}/.agents/skills/factory/bin/factory`;
@@ -80,47 +80,85 @@ export default class Factory extends View {
     return { running: t.working ?? t.ansi3, approved: t.ansi2, changes: t.ansi1, blocked: t.blocked ?? t.ansi1 }[status] ?? t.dim;
   }
 
-  step(t, s, i) {
+  // ---------------------------------------------------------------- runs: one card each
+
+  // A station on a lane's line: its glyph, its step, and the model working it.
+  station(t, s, key) {
     const color = this.tone(t, s.status);
     const live = s.status === "running" && s.agent;
     const done = !live && s.result;
-    return h_flex().id(`step-${i}-${s.id}`).h(22).px(7).gap(5).items_center().rounded(6).flex_none()
-      .border(1).border_color(color + "66").bg(s.status === "running" ? color + "1f" : "#00000000")
-      .text_size(11.5).text_color(s.status === "waiting" ? t.muted : t.foreground)
+    const on = s.status !== "waiting";
+    return v_flex().id(`st-${key}`).flex_none().min_w(64).px(8).py(5).gap(1).rounded(7).items_center()
+      .border(1).border_color(on ? color + "99" : t.border).bg(s.status === "running" ? color + "26" : on ? color + "12" : t.chrome)
       .tooltip(`${s.role} on ${s.model} · ${s.status}${s.round ? ` · round ${s.round}` : ""}${s.note ? `\n${s.note}` : ""}${s.sha ? `\nat ${s.sha.slice(0, 9)}` : ""}${live ? "\nClick to go to its agent" : done ? "\nClick to read its result" : ""}`)
-      .when(Boolean(live), (el) => el.cursor_pointer().hover((st) => st.bg(color + "33")).on_click(() => run("pane.focus", { terminal: s.agent })))
-      .when(Boolean(done), (el) => el.cursor_pointer().hover((st) => st.bg(color + "33")).on_click(() => openDoc(s.result, `${s.id} result`)))
-      .child(div().text_color(color).font_bold().child(MARK[s.status] ?? "·"))
-      .child(div().child(s.id))
-      .child(div().text_size(10.5).text_color(t.dim).child(s.model === "claude" ? "Claude" : "Codex"));
+      .when(Boolean(live || done), (el) => el.cursor_pointer().hover((st) => st.bg(color + "33")))
+      .on_click((_e, cx) => { cx.stop_propagation(); if (live) run("pane.focus", { terminal: s.agent }); else if (done) openDoc(s.result, `${s.id} result`); })
+      .child(h_flex().gap(4).items_center()
+        .child(s.status === "running" ? svg("mods/workspace-chrome/spinner.svg").size(10).text_color(color).spin(900)
+          : div().text_size(11).font_bold().text_color(on ? color : t.dim).child(MARK[s.status] ?? "·"))
+        .child(div().text_size(11.5).font_medium().text_color(on ? t.foreground : t.muted).child(s.id)))
+      .child(div().text_size(9.5).text_color(t.dim).child(s.model === "claude" ? "Claude" : "Codex"));
   }
 
-  lane(t, w, l) {
-    const done = l.steps.every((s) => s.status === "approved");
+  // A lane as an assembly line: stations joined by conveyor segments, lit up to where it is.
+  line(t, w, l, color) {
     const stuck = l.steps.some((s) => s.status === "blocked") || /limit|ruling/.test(l.next);
-    return v_flex().gap(5).px(10).py(8).rounded(8).border(1).border_color(stuck ? (t.blocked ?? t.ansi1) + "99" : t.border)
-      .child(h_flex().gap(8).items_center()
-        .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_medium().text_color(t.foreground).child(l.title))
-        .child(div().flex_none().text_size(11).text_color(t.dim).child(`${l.repo}${l.round ? ` · round ${l.round}` : ""}`)))
-      .child(h_flex().gap(4).flex_wrap().children(l.steps.map((s, i) => this.step(t, s, `${w.id}-${l.id}-${i}`))))
-      .child(div().text_size(11).text_color(done ? t.ansi2 : stuck ? (t.blocked ?? t.ansi1) : t.muted).truncate().child(l.next));
+    const done = l.steps.every((s) => s.status === "approved");
+    const parts = [];
+    l.steps.forEach((s, i) => {
+      if (i) parts.push(div().flex_none().w(10).h(2).rounded(1).bg(l.steps[i - 1].status === "approved" ? color : t.border));
+      parts.push(this.station(t, s, `${w.id}-${l.id}-${i}`));
+    });
+    return v_flex().gap(6)
+      .child(h_flex().gap(6).items_center()
+        .child(div().size(6).flex_none().rounded(3).bg(done ? t.ansi2 : stuck ? (t.blocked ?? t.ansi1) : color))
+        .child(div().flex_1().min_w(0).truncate().text_size(12).font_medium().text_color(t.foreground).child(l.title))
+        .child(div().flex_none().text_size(10.5).text_color(t.dim).child(`${l.repo}${l.round ? ` · fix round ${l.round}` : ""}`)))
+      .child(h_flex().items_center().flex_wrap().gap_y(4).children(parts))
+      .child(div().text_size(10.5).truncate().text_color(done ? t.ansi2 : stuck ? (t.blocked ?? t.ansi1) : t.muted).child(`→ ${l.next}`));
   }
 
   work(t, w) {
     const ref = `${w.project}/${w.id}`;
     const open = () => openDoc(w.plan, "Plan", { work: ref, dispatcher: w.dispatcher });
-    const status = w.status === "planning" ? "waiting for Kyle" : w.status;
-    return v_flex().gap(7).pb(14).mb(4).border_b(1).border_color(t.border)
-      .child(h_flex().gap(8).items_center()
-        .child(div().id(`work-${w.id}`).flex_1().min_w(0).truncate().text_size(13.5).font_semibold().text_color(t.foreground)
-          .cursor_pointer().on_click(open).tooltip(`${w.path}\nClick to open its plan`).child(w.title))
-        .child(div().flex_none().px(7).py(1).rounded(8).text_size(11)
-          .bg(w.status === "planning" ? (t.blocked ?? t.ansi3) + "33" : t.selected).text_color(t.muted).child(status))
-        .child(h_flex().id(`open-${w.id}`).flex_none().h(22).px(8).items_center().rounded(6).cursor_pointer()
-          .border(1).border_color(t.border).text_size(11.5).text_color(t.foreground)
-          .hover((st) => st.bg(t.hover)).on_click(open).child("Open plan")))
-      .child(div().text_size(11).text_color(t.dim).truncate().child(`${w.project} · ${w.last}`))
-      .children(w.lanes.map((l) => this.lane(t, w, l)));
+    const brand = Object.values(shared("brand.info") ?? {}).find((b) => b.name === w.project_name) ?? {};
+    const color = /^#[0-9a-f]{6}$/i.test(brand.color ?? "") ? brand.color : t.accent.slice(0, 7);
+    const steps = w.lanes.filter((l) => !l.planned).flatMap((l) => l.steps);
+    const approved = steps.filter((s) => s.status === "approved").length;
+    const running = steps.filter((s) => s.status === "running").length;
+    const planning = w.status === "planning";
+    const finished = steps.length > 0 && approved === steps.length;
+    const ago = (() => {
+      const m = Math.max(0, Math.round((Date.now() - Date.parse(w.created ?? "")) / 60000));
+      return !w.created ? "" : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
+    })();
+    const pill = planning ? ["waiting for you", t.blocked ?? t.ansi3] : finished ? ["ready to ship", t.ansi2]
+      : running ? [`${running} on the line`, t.working ?? t.ansi4] : [w.status, t.dim];
+    const logo = brand.logo ? image(brand.logo).size(30).rounded(8).flex_none()
+      : h_flex().size(30).rounded(8).flex_none().bg(color).items_center().justify_center().text_size(14).font_bold().text_color("#ffffff").child((w.project_name ?? "?")[0].toUpperCase());
+    return v_flex().id(`run-${w.id}`).rounded(12).overflow_hidden().cursor_pointer()
+      .border(1).border_color(color + (planning ? "cc" : "55")).bg(color + "0a")
+      .hover((st) => st.bg(color + "16").border_color(color + "aa")).on_click(open)
+      .tooltip(`${w.path}\nClick to open its plan`)
+      // The line's progress: one segment per station, across every lane.
+      .child(h_flex().h(4).gap(2).px(1).children((steps.length ? steps : [{ status: planning ? "planning" : "waiting" }]).map((s, i) =>
+        div().id(`seg-${w.id}-${i}`).flex_1().h_full().bg(s.status === "planning" ? color + "55" : s.status === "waiting" ? t.border : this.tone(t, s.status)))))
+      .child(v_flex().gap(12).px(14).pt(12).pb(14)
+        .child(h_flex().gap(10).items_center()
+          .child(logo)
+          .child(v_flex().flex_1().min_w(0).gap(1)
+            .child(div().truncate().text_size(14).font_semibold().text_color(t.foreground).child(w.title))
+            .child(div().truncate().text_size(11).text_color(t.dim).child(
+              [w.project_name, w.size, `${w.lanes.length} lane${w.lanes.length === 1 ? "" : "s"}`, ago && `started ${ago} ago`].filter(Boolean).join(" · "))))
+          .child(div().flex_none().px(8).py(2).rounded(9).text_size(10.5).font_medium().bg(pill[1] + "2e").text_color(pill[1]).child(pill[0])))
+        .when(!planning && steps.length > 0, (el) => el.child(h_flex().gap(14).text_size(11).text_color(t.muted)
+          .child(div().child(`${approved}/${steps.length} stations done`))
+          .child(div().child(`${Math.round((approved / steps.length) * 100)}%`))))
+        .when(planning, (el) => el.child(h_flex().gap(8).items_center().px(10).py(8).rounded(8).bg((t.blocked ?? t.ansi3) + "1a")
+          .child(div().text_size(12).text_color(t.foreground).flex_1().min_w(0).child("The plan is ready. Open it to approve or ask for changes."))
+          .child(div().flex_none().px(10).py(4).rounded(6).bg(t.accent).text_color(t.background).text_size(11.5).font_medium().child("Review"))))
+        .children(w.lanes.map((l) => this.line(t, w, l, color)))
+        .child(div().text_size(10.5).text_color(t.dim).truncate().child(w.last ? `Last: ${w.last}` : "")));
   }
 
   // ---------------------------------------------------------------- the Plan view
@@ -282,7 +320,7 @@ export default class Factory extends View {
       : !this.data && this.tab !== "agents" ? [div().text_color(t.dim).child("Reading…")]
       : this.tab === "inbox" ? this.inbox(t)
       : this.tab === "agents" ? this.agentsGrid(t)
-      : works.length ? works.map((w) => this.work(t, w))
+      : works.length ? [v_flex().gap(12).children(works.map((w) => this.work(t, w)))]
       : [this.empty(t, "No factory work yet.", "Ask a Claude session to dispatch a piece of work (the factory skill); it shows here once planned.")];
     return v_flex().id("factory").size_full().min_h(0).rounded(10).overflow_hidden()
       .bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(12.5)
