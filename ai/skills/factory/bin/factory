@@ -101,6 +101,11 @@ def run_machine(p, lane=None):
     return (lane or {}).get("machine") or p.get("run", {}).get("machine")
 
 
+# hc run starts programs directly, without a login shell, so ~/.local/bin (where claude and codex
+# live on the homelab) isn't on the PATH. Start them through one.
+LOGIN = ["sh", "-lc", 'exec "$@"', "sh"]
+
+
 def hc_name(*parts):
     n = re.sub(r"[^a-z0-9_-]+", "-", "-".join(parts).lower()).strip("-")
     return n[:32].rstrip("-")
@@ -251,6 +256,18 @@ def pane_of(terminal):
     return None
 
 
+def agent_stalled(alive, terminal, started):
+    """Its program is waiting at its prompt (idle or done) a while after starting, with no result:
+    it stopped early (a sandbox that wouldn't start, a question it asked on screen)."""
+    t = alive.get(terminal) or {}
+    status = t.get("status") if isinstance(t.get("status"), str) else (t.get("status") or {}).get("state")
+    try:
+        age = (dt.datetime.now().astimezone() - dt.datetime.fromisoformat(started)).total_seconds()
+    except (TypeError, ValueError):
+        age = 0
+    return status in ("idle", "done") and age > 120
+
+
 def close_tab_of(terminal):
     r = subprocess.run(["herdr-app", "ls"], capture_output=True, text=True, timeout=30)
     for sp in json.loads(r.stdout).get("spaces", []):
@@ -287,6 +304,8 @@ def refresh(w):
                 s["note"] = f"result unreadable: {parsed[1]}"
             elif alive is not None and s.get("agent") and agent_gone(alive, s["agent"]):
                 s["note"] = "agent gone without a result"
+            elif alive is not None and s.get("agent") and agent_stalled(alive, s["agent"], s.get("started")):
+                s["note"] = "agent stopped without a result: read its screen (hc read), then answer it or relaunch"
         write_json(d / "state.json", st)
         out[lane] = st
     return out
@@ -643,7 +662,7 @@ def cmd_launch(a):
         if model == "codex":
             argv.insert(1, "--no-daemon")  # hc needs it; it also avoids the shared server's timeouts
         cmd = ["hc", "run", "--bg", "--json", "--outlive-parent", "--name", hc_name(w.name.split("-", 3)[-1], a.lane, step["id"], f"r{step['round']}"),
-               "--cwd", str(cwd)] + [f"--label={k}={v}" for k, v in labels.items()] + ["--", *argv, task]
+               "--cwd", str(cwd)] + [f"--label={k}={v}" for k, v in labels.items()] + ["--", *LOGIN, *argv, task]
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
         try:
             terminal = json.loads(r.stdout).get("address")
@@ -782,6 +801,9 @@ def inbox(works):
                 if ask:
                     items.append({"kind": "question", "rank": 0, "work": ref, "lane": l["id"], "step": s["id"],
                                   "title": ask, "detail": f"{w['title']} · {l['title']} · {s['id']}", "open": str(res)})
+                elif s["status"] == "running" and "stopped without a result" in (s.get("note") or ""):
+                    items.append({"kind": "blocked", "rank": 1, "work": ref, "lane": l["id"], "step": s["id"],
+                                  "title": f"{l['title']}: {s['id']} stopped without a result", "detail": s["note"]})
                 elif s["status"] == "blocked":
                     first = next((ln for ln in text.splitlines() if ln.strip()), "blocked")
                     items.append({"kind": "blocked", "rank": 1, "work": ref, "lane": l["id"], "step": s["id"],
@@ -872,6 +894,9 @@ def cmd_lead(a):
         folder = p.get("folder", {})
         there = subprocess.run(["hc", "exec", "--on", machine, "--", "sh", "-c", "hostname -s"], capture_output=True, text=True, timeout=60).stdout.strip()
         root = folder.get(there) or die(f"projects/{st['project']}.toml has no folder for {machine} (its hostname is {there or '?'})")
+        if root.startswith("~"):  # hc doesn't expand ~; use that machine's home
+            home = subprocess.run(["hc", "exec", "--on", machine, "--", "sh", "-c", "echo $HOME"], capture_output=True, text=True, timeout=60).stdout.strip()
+            root = home + root[1:]
         tar = subprocess.run(["tar", "-C", str(w.parent), "-cf", "-", w.name], capture_output=True, timeout=60)
         put = subprocess.run(["hc", "exec", "--on", machine, "-i", "--", "sh", "-c",
                               f"mkdir -p ~/.factory/work/{w.parent.name} && tar -C ~/.factory/work/{w.parent.name} -xf -"],
@@ -879,7 +904,7 @@ def cmd_lead(a):
         if put.returncode:
             die(f"couldn't copy the work folder to {machine}: {put.stderr.decode().strip()}")
         cmd = ["hc", "run", "--on", machine, "--bg", "--json", "--outlive-parent", "--name", hc_name("lead", w.name.split("-", 3)[-1]),
-               "--cwd", root, f"--label=factory.lead={ref}", "--", *argv, task]
+               "--cwd", root, f"--label=factory.lead={ref}", "--", *LOGIN, *argv, task]
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
         try:
             lead = json.loads(r.stdout)["address"]

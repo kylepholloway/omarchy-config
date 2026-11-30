@@ -702,6 +702,14 @@ export default class Spaces extends View {
         .on_click((_e, cx) => { cx.stop_propagation(); listed.has(k.address) ? run("pane.focus", { terminal: k.address }) : run("terminal.peek", { terminal: k.address }); })
         .when(Boolean(pic), (el) => el.child(pic))
         .child(div().flex_1().min_w(0).truncate().child(label))
+        // A fleet's lead running on another machine (the homelab): the same tag and map button.
+        .when(Boolean(k.labels?.["factory.lead"]), (el) => el
+          .child(div().flex_none().px(4).rounded(4).text_size(9).font_bold().bg(tint + "33").text_color(t.foreground).child("FLEET"))
+          .child(div().id(`fleet-map-${k.address}`).flex_none().size(16).flex().items_center().justify_center().rounded(4)
+            .tooltip("Open this fleet's map").hover((st) => st.bg(tint + "33"))
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => { cx.stop_propagation(); run("tab.new", { name: `Map · ${label}`, mod: "factory", focus: true, props: { map: k.labels["factory.lead"] } }); })
+            .child(svg("mods/factory/icons/flows.svg").size(11).text_color(t.muted))))
         .when(Boolean(where), (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(where)))
         .when(Boolean(this.changed[k.address]), (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(duration(now - this.changed[k.address].at))))
         .child(cardStatus({ status: st }, t, null)));
