@@ -1,0 +1,21 @@
+name = "data"
+max_fix_rounds = 3
+
+[[steps]]
+id = "build"
+role = "builder"
+
+[[steps]]
+id = "data"
+role = "data-reviewer"
+review = true
+
+[[steps]]
+id = "review"
+role = "reviewer"
+review = true
+
+[[steps]]
+id = "security"
+role = "security"
+review = true

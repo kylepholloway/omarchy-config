@@ -1,0 +1,16 @@
+name = "workflow"
+max_fix_rounds = 3
+
+[[steps]]
+id = "build"
+role = "builder"
+
+[[steps]]
+id = "workflow"
+role = "workflow-reviewer"
+review = true
+
+[[steps]]
+id = "review"
+role = "reviewer"
+review = true

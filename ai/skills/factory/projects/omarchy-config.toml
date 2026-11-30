@@ -1,0 +1,13 @@
+# This repo: Kyle's machine setup and the factory itself.
+name = "omarchy-config"
+space = "Mac"
+tracker = { kind = "none" }
+rules = "omarchy-config/README.md"
+
+[folder]
+kyle = "~/Documents/Personal"
+omarchy = "~/Work/Personal"
+
+[repos.config]
+path = "omarchy-config"
+base = "main"

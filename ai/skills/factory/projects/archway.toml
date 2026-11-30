@@ -1,0 +1,26 @@
+# Archway. Its rules, standards and gates live in archway-brain; this file only points at them.
+name = "Archway"
+space = "Archway"                     # the Herdr space agents start in
+tracker = { kind = "github", repo = "archway-technologies/archway-brain" }
+rules = "archway-brain/fleet/RULES.md"  # relative to the project folder
+
+[folder]                              # the project folder, per machine (hostname -s)
+kyle = "~/Documents/Work/archway"
+omarchy = "~/Work/Archway"
+
+[repos.extractors]
+path = "archway-extractors"
+base = "main"
+gate = ["npm run build", "npm test"]
+
+[repos.platform]
+path = "archway-platform"
+base = "staging"
+
+[repos.workflows]
+path = "archway-workflows"
+base = "staging"
+
+[repos.brain]
+path = "archway-brain"
+base = "main"

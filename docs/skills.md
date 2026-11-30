@@ -17,7 +17,9 @@ shared folder Codex and others read), `~/.config/opencode/skills`, `~/.gemini/sk
 every tool sees it. Folders already in those places that aren't from here are left alone
 (the Claude app's own `synced` skills, Catenary's two in OpenCode).
 
-Today: `context7-mcp`, `find-skills` and `skillshare` (Skillshare's own, so agents can run it).
+Today: `context7-mcp`, `find-skills`, `skillshare` (Skillshare's own, so agents can run it) and
+`factory` (the software factory, [factory.md](factory.md)). Agents: the factory's eight roles.
+Agents need their own sync: `skillshare sync agents` (`herdr-sync.sh pull` runs both).
 
 ## Every day
 

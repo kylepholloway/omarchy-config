@@ -1,0 +1,11 @@
+name = "docs"
+max_fix_rounds = 3
+
+[[steps]]
+id = "build"
+role = "builder"
+
+[[steps]]
+id = "review"
+role = "reviewer"
+review = true

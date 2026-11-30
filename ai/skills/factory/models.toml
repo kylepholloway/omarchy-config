@@ -1,0 +1,10 @@
+# How the launcher starts each model. The brief's first message is added as the last argument.
+# `writes` is used for builders, `reads` for reviewers.
+
+[claude]
+writes = ["claude", "--permission-mode", "auto"]
+reads = ["claude", "--permission-mode", "auto"]
+
+[codex]
+writes = ["codex", "--sandbox", "workspace-write", "--ask-for-approval", "never"]
+reads = ["codex", "--sandbox", "workspace-write", "--ask-for-approval", "never"]  # it must write its verdict file

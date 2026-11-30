@@ -1,0 +1,17 @@
+# The default flow for code. Steps run in order; review steps run on the other model from the builder.
+name = "code"
+max_fix_rounds = 3
+
+[[steps]]
+id = "build"
+role = "builder"
+
+[[steps]]
+id = "qa"
+role = "qa"
+review = true
+
+[[steps]]
+id = "review"
+role = "reviewer"
+review = true

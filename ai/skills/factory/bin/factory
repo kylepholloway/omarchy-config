@@ -1,0 +1,569 @@
+#!/usr/bin/env python3
+"""factory: the mechanics of the software factory (docs/factory.md in omarchy-config).
+
+The lead (a Claude session) decides; this tool does the bookkeeping and the launching:
+
+  factory new <project> <slug> [--title T]     start a piece of work (a plan.toml to fill in)
+  factory render <work>                        write PLAN.md from plan.toml, for Kyle to review
+  factory approve <work>                       Kyle approved: make the lanes from the plan
+  factory ls                                   every piece of work, every project
+  factory status <work>                        read results, update state, show each lane
+  factory worktree <work> <lane>               a git worktree and branch for the lane
+  factory launch <work> <lane> --brief FILE    start the lane's next step as a Herdr agent
+           [--step ID] [--cwd DIR]             (the cross-model rule is enforced here)
+  factory log <work> <text>                    add a newest-first line to log.md
+
+<work> is "<project>/<id>", an id, or the end of one ("usage-billing"). Work lives in
+~/.factory/work (FACTORY_HOME to move it). Library: this skill's folder, resolved through
+Skillshare's link back to the repo.
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import tomllib
+from pathlib import Path
+
+SKILL = Path(__file__).resolve().parent.parent          # ai/skills/factory
+LIBRARY = SKILL.parent.parent                           # ai/
+HOME = Path(os.environ.get("FACTORY_HOME", Path.home() / ".factory"))
+WORK = HOME / "work"
+HOST = subprocess.run(["hostname", "-s"], capture_output=True, text=True).stdout.strip()
+OTHER = {"claude": "codex", "codex": "claude"}
+RESULT_LINE = re.compile(r"^(HANDOFF|VERDICT|RULING):\s*(.*)$")
+
+
+def die(msg):
+    print(f"factory: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def now():
+    return dt.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def load_toml(path):
+    with open(path, "rb") as f:
+        return tomllib.load(f)
+
+
+def read_json(path):
+    return json.loads(Path(path).read_text())
+
+
+def write_json(path, data):
+    Path(path).write_text(json.dumps(data, indent=2) + "\n")
+
+
+# ------------------------------------------------------------------ library
+
+def project(name):
+    path = SKILL / "projects" / f"{name}.toml"
+    if not path.exists():
+        have = ", ".join(p.stem for p in (SKILL / "projects").glob("*.toml"))
+        die(f"no project {name!r} (have: {have})")
+    p = load_toml(path)
+    folder = p.get("folder", {}).get(HOST) or p.get("folder", {}).get("default")
+    if not folder:
+        die(f"project {name}: no folder for this machine ({HOST}) in projects/{name}.toml")
+    p["root"] = Path(folder).expanduser()
+    return p
+
+
+def roster():
+    return load_toml(SKILL / "roster.toml")
+
+
+def flow(name):
+    path = SKILL / "flows" / f"{name}.toml"
+    if not path.exists():
+        die(f"no flow {name!r}")
+    return load_toml(path)
+
+
+def models():
+    return load_toml(SKILL / "models.toml")
+
+
+def role_text(role):
+    path = LIBRARY / "agents" / f"{role}.md"
+    if not path.exists():
+        die(f"no role {role!r} in {LIBRARY / 'agents'}")
+    text = path.read_text()
+    return re.sub(r"^---\n.*?\n---\n", "", text, count=1, flags=re.S).strip()
+
+
+# --------------------------------------------------------------------- work
+
+def find_work(ref):
+    if "/" in ref and (WORK / ref).is_dir():
+        return WORK / ref
+    hits = [d for d in WORK.glob("*/*") if d.is_dir() and (d.name == ref or d.name.endswith(ref))]
+    if len(hits) == 1:
+        return hits[0]
+    if not hits:
+        die(f"no work matching {ref!r} (factory ls)")
+    die(f"{ref!r} matches several: " + ", ".join(f"{h.parent.name}/{h.name}" for h in hits))
+
+
+def work_state(w):
+    return read_json(w / "state.json")
+
+
+def lane_dir(w, lane):
+    d = w / "lanes" / lane
+    if not d.is_dir():
+        die(f"no lane {lane!r} in {w.name} (lanes: {', '.join(lanes(w)) or 'none yet'})")
+    return d
+
+
+def lanes(w):
+    return sorted(d.name for d in (w / "lanes").glob("*") if d.is_dir()) if (w / "lanes").is_dir() else []
+
+
+def log(w, text):
+    path = w / "log.md"
+    old = path.read_text() if path.exists() else "# Log (newest first)\n\n"
+    head, _, rest = old.partition("\n\n")
+    path.write_text(f"{head}\n\n- {now()[:16].replace('T', ' ')} {text}\n{rest}")
+
+
+# ------------------------------------------------------------------ results
+
+def parse_result(path):
+    """The first line of a handoff, verdict or ruling -> (kind, outcome, sha)."""
+    if not path.exists():
+        return None
+    for line in path.read_text().splitlines():
+        if not line.strip():
+            continue
+        m = RESULT_LINE.match(line.strip())
+        if not m:
+            return ("unreadable", line.strip()[:80], None)
+        kind, rest = m.groups()
+        sha = (re.search(r"\bat ([0-9a-f]{7,40})\b", rest) or [None, None])[1]
+        if kind == "HANDOFF":
+            return (kind, "done" if rest.upper().startswith("DONE") else "blocked", sha)
+        if kind == "RULING":
+            return (kind, "ruled", None)
+        up = rest.upper()
+        outcome = "approve" if up.startswith("APPROVE") else "changes" if up.startswith("CHANGES") else "escalate"
+        return (kind, outcome, sha)
+    return None
+
+
+STEP_FROM_OUTCOME = {"done": "approved", "approve": "approved", "ruled": "approved",
+                     "changes": "changes", "blocked": "blocked", "escalate": "blocked"}
+
+
+def live_terminals():
+    try:
+        out = subprocess.run(["hc", "ls"], capture_output=True, text=True, timeout=20).stdout
+        return {t["address"]: t for t in json.loads(out).get("terminals", [])}
+    except Exception:
+        return None
+
+
+SHELLS = {"zsh", "bash", "fish", "sh", None}
+
+
+def agent_gone(alive, terminal):
+    """Its terminal ended, or its program exited back to a shell."""
+    t = alive.get(terminal)
+    return t is None or t.get("agent") in SHELLS
+
+
+def close_tab_of(terminal):
+    r = subprocess.run(["herdr-app", "ls"], capture_output=True, text=True, timeout=30)
+    for sp in json.loads(r.stdout).get("spaces", []):
+        for tab in sp["tabs"]:
+            if any(x["terminal"] == terminal for x in tab["terminals"]):
+                herdr("tab.close", {"id": tab["id"], "confirmed": True})
+                return
+
+
+def refresh(w):
+    """Copy results out of worktrees, read them, and move steps on. Returns lane states."""
+    alive = live_terminals()
+    out = {}
+    for lane in lanes(w):
+        d = w / "lanes" / lane
+        st = read_json(d / "state.json")
+        for s in st["steps"]:
+            if s["status"] != "running":
+                continue
+            res = Path(s["result"])
+            keep = d / "results" / res.name
+            if res.exists() and (not keep.exists() or res.stat().st_mtime > keep.stat().st_mtime):
+                shutil.copy2(res, keep)
+            parsed = parse_result(keep) if keep.exists() else None
+            if parsed and parsed[0] != "unreadable":
+                kind, outcome, sha = parsed
+                s["status"] = STEP_FROM_OUTCOME[outcome]
+                s["sha"] = sha or s.get("sha")
+                s["finished"] = now()
+                if kind == "HANDOFF" and sha:
+                    st["head"] = sha
+                log(w, f"{lane}: {s['id']} round {s['round']} {outcome}" + (f" at {sha[:9]}" if sha else ""))
+            elif parsed:
+                s["note"] = f"result unreadable: {parsed[1]}"
+            elif alive is not None and s.get("agent") and agent_gone(alive, s["agent"]):
+                s["note"] = "agent gone without a result"
+        write_json(d / "state.json", st)
+        out[lane] = st
+    return out
+
+
+def next_action(st, fl):
+    """What the lead should do next for a lane, in plain words."""
+    steps = st["steps"]
+    if any(s["status"] == "blocked" for s in steps):
+        s = next(s for s in steps if s["status"] == "blocked")
+        return f"blocked at {s['id']}: read its result, then ask Kyle or re-scope"
+    if any(s["status"] == "running" for s in steps):
+        s = next(s for s in steps if s["status"] == "running")
+        return f"wait: {s['id']} is running" + (f" ({s['note']})" if s.get("note") else "")
+    if any(s["status"] == "changes" for s in steps):
+        if st["round"] >= fl.get("max_fix_rounds", 3):
+            if any(s["id"] == "ruling" and s["status"] == "approved" for s in steps):
+                return "ruling given: read it; apply it in a fix round (launch build), re-scope, or ask Kyle"
+            return "past the fix-round limit: ask the architect for a ruling (factory launch --step ruling)"
+        return f"fix round {st['round'] + 1}: launch build with the verdicts in the brief"
+    waiting = [s for s in steps if s["status"] == "waiting"]
+    if waiting:
+        return f"launch {waiting[0]['id']}"
+    return "done: every step approved; push, open the PR, update the tracker"
+
+
+# ------------------------------------------------------------------- herdr
+
+def herdr(command, args):
+    r = subprocess.run(["herdr-app", "do", command, json.dumps(args)], capture_output=True, text=True, timeout=60)
+    try:
+        data = json.loads(r.stdout)
+    except json.JSONDecodeError:
+        die(f"herdr-app do {command}: {r.stdout or r.stderr}".strip())
+    if isinstance(data, dict) and data.get("error"):
+        die(f"herdr-app do {command}: {data['error']}")
+    return data
+
+
+def space_id(name):
+    r = subprocess.run(["herdr-app", "ls"], capture_output=True, text=True, timeout=30)
+    for s in json.loads(r.stdout).get("spaces", []):
+        if s["name"] == name:
+            return s["id"]
+    die(f"no Herdr space named {name!r}; make it or set `space` in the project file")
+
+
+# Start-up prompts a fresh agent shows before it reads its first message. Our own worktrees
+# are trusted. Each check reads the visible screen only and picks the option by its label:
+# Claude's trust dialog defaults to "No, exit" in a new folder, so a blind Enter quits it.
+def gate_key(screen):
+    lines = screen.splitlines()
+    chosen = next((l for l in lines if l.lstrip().startswith(("❯", "›"))), "")
+    if "Yes, I trust this folder" in screen:                     # Claude
+        return "enter" if "Yes" in chosen else "down"
+    if "Trust this folder?" in screen:                           # Codex
+        return "enter" if "Trust and continue" in chosen else "down"
+    if "Hooks need review" in screen or "t trust all" in screen:  # Codex hooks notice
+        return "esc"
+    if "Enter passphrase" in screen:                             # a shell's ssh-agent prompt
+        return "ctrl+c"
+    return None
+
+
+def clear_gates(terminal, seconds=90):
+    end = time.time() + seconds
+    quiet = 0
+    time.sleep(3)
+    while time.time() < end:
+        screen = subprocess.run(["hc", "read", terminal], capture_output=True, text=True, timeout=20).stdout
+        key = gate_key(screen)
+        if key:
+            subprocess.run(["hc", "keys", terminal, key], capture_output=True, timeout=20)
+            quiet = 0
+            time.sleep(2)
+            continue
+        if "didn't start because this folder isn't trusted" in screen:
+            print(f"factory: {terminal}: the agent refused the folder; start it again", file=sys.stderr)
+            return
+        quiet += 1
+        if quiet >= 4:
+            return
+        time.sleep(3)
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_new(a):
+    p = project(a.project)
+    wid = f"{dt.date.today().isoformat()}-{a.slug}"
+    w = WORK / a.project / wid
+    if w.exists():
+        die(f"{w} exists")
+    (w / "lanes").mkdir(parents=True)
+    (w / "contracts").mkdir()
+    plan = (SKILL / "templates" / "plan.toml").read_text()
+    plan = plan.replace("{{title}}", a.title or a.slug.replace("-", " ").capitalize()).replace("{{project}}", a.project)
+    (w / "plan.toml").write_text(plan)
+    write_json(w / "state.json", {"project": a.project, "id": wid, "status": "planning", "created": now()})
+    log(w, "started")
+    print(w)
+
+
+def cmd_render(a):
+    w = find_work(a.work)
+    plan = load_toml(w / "plan.toml")
+    st = work_state(w)
+    ros = roster()
+    lines = [f"# {plan['title']}", "", "| | |", "|---|---|",
+             f"| **Status** | {'Approved' if st['status'] != 'planning' else 'Waiting for Kyle'} |",
+             f"| **Project** | {project(st['project'])['name']} |",
+             f"| **Asked** | {plan.get('asked', '').strip()} |",
+             f"| **Size** | {plan.get('size', '')} · {len(plan.get('lanes', []))} lane(s) |", "",
+             "## What gets built", "", plan.get("summary", "").strip(), "",
+             "## Lanes", "", "| Lane | Repo | Specialist | Builds | Reviews | Steps |", "|---|---|---|---|---|---|"]
+    for ln in plan.get("lanes", []):
+        spec = ros.get(ln["specialist"]) or die(f"lane {ln['id']}: no specialist {ln['specialist']!r} in roster.toml")
+        builder = ln.get("builds_with", spec["builds_with"])
+        fl = flow(ln.get("flow", spec["flow"]))
+        steps = " → ".join(s["id"] for s in fl["steps"])
+        lines.append(f"| {ln['title']} | {ln['repo']} | {ln['specialist']} | {builder.capitalize()} | {OTHER[builder].capitalize()} | {steps} |")
+    lines += ["", "## Order", "", "```mermaid", "flowchart LR"]
+    for c in plan.get("contracts", []):
+        lines.append(f"  {c['id']}[\"Contract: {c['title']}\"]")
+    for ln in plan.get("lanes", []):
+        lines.append(f"  {ln['id']}[\"{ln['title']}\"]")
+        for dep in ln.get("after", []):
+            lines.append(f"  {dep} --> {ln['id']}")
+    lines += ["```", ""]
+    if plan.get("contracts"):
+        lines += ["## Contracts (fixed before their lanes start)", ""]
+        lines += [f"- **{c['title']}**, owned by {c.get('owner', '?')}: {c.get('what', '')}" for c in plan["contracts"]]
+        lines.append("")
+    lines += ["## Done means", ""] + [f"- {d}" for d in plan.get("done", [])] + [""]
+    if plan.get("decisions"):
+        lines += ["## Kyle decides", ""] + [f"{i}. {d}" for i, d in enumerate(plan["decisions"], 1)] + [""]
+    if plan.get("risks"):
+        lines += ["## Risks", ""] + [f"- {r}" for r in plan["risks"]] + [""]
+    lines += ["## Approve", "", "Reply **approve** (or with changes) in the dispatcher's pane.", ""]
+    (w / "PLAN.md").write_text("\n".join(lines))
+    print(w / "PLAN.md")
+
+
+def cmd_approve(a):
+    w = find_work(a.work)
+    st = work_state(w)
+    if st["status"] != "planning":
+        die(f"{w.name} is already {st['status']}")
+    plan = load_toml(w / "plan.toml")
+    ros = roster()
+    for ln in plan.get("lanes", []):
+        spec = ros[ln["specialist"]]
+        builder = ln.get("builds_with", spec["builds_with"])
+        fl_name = ln.get("flow", spec["flow"])
+        fl = flow(fl_name)
+        d = w / "lanes" / ln["id"]
+        for sub in ("briefs", "prompts", "results"):
+            (d / sub).mkdir(parents=True, exist_ok=True)
+        steps = [{"id": s["id"], "role": s["role"], "review": bool(s.get("review")),
+                  "model": OTHER[builder] if s.get("review") else builder,
+                  "status": "waiting", "round": 0} for s in fl["steps"]]
+        write_json(d / "state.json", {"lane": ln["id"], "title": ln["title"], "repo": ln["repo"],
+                                      "specialist": ln["specialist"], "flow": fl_name, "builder": builder,
+                                      "after": ln.get("after", []), "round": 0, "steps": steps})
+    st.update(status="running", approved=now())
+    write_json(w / "state.json", st)
+    log(w, f"approved; lanes: {', '.join(ln['id'] for ln in plan.get('lanes', []))}")
+    cmd_render(argparse.Namespace(work=str(w.relative_to(WORK))))
+
+
+def cmd_ls(_a):
+    rows = []
+    for w in sorted(WORK.glob("*/*")):
+        if not (w / "state.json").exists():
+            continue
+        st = work_state(w)
+        ls = [read_json(w / "lanes" / l / "state.json") for l in lanes(w)]
+        done = sum(all(s["status"] == "approved" for s in l["steps"]) for l in ls)
+        rows.append((f"{w.parent.name}/{w.name}", st["status"], f"{done}/{len(ls)} lanes done" if ls else "-"))
+    if not rows:
+        print("no work yet (factory new <project> <slug>)")
+    for r in rows:
+        print(f"{r[0]:<48} {r[1]:<10} {r[2]}")
+
+
+def cmd_status(a):
+    w = find_work(a.work)
+    st = work_state(w)
+    states = refresh(w)
+    print(f"{w.parent.name}/{w.name}  [{st['status']}]")
+    mark = {"waiting": "·", "running": "▶", "approved": "✓", "changes": "✗", "blocked": "!", "skipped": "-"}
+    for lane, ls in states.items():
+        fl = flow(ls["flow"])
+        steps = "  ".join(f"{mark[s['status']]} {s['id']}({s['model']})" for s in ls["steps"])
+        print(f"\n  {lane}  {ls['repo']}  round {ls['round']}\n    {steps}\n    next: {next_action(ls, fl)}")
+    if a.json:
+        print(json.dumps({"work": st, "lanes": states}, indent=2))
+
+
+def cmd_worktree(a):
+    w = find_work(a.work)
+    st = work_state(w)
+    d = lane_dir(w, a.lane)
+    ls = read_json(d / "state.json")
+    p = project(st["project"])
+    repo = p.get("repos", {}).get(ls["repo"]) or die(f"no repo {ls['repo']!r} in projects/{st['project']}.toml")
+    src = (p["root"] / repo["path"]).expanduser()
+    base = repo.get("base", "main")
+    path = HOME / "worktrees" / st["project"] / f"{w.name}-{a.lane}"
+    branch = f"factory/{w.name}/{a.lane}"
+    if not path.exists():
+        start = f"origin/{base}" if subprocess.run(["git", "-C", src, "rev-parse", "--verify", "-q", f"origin/{base}"],
+                                                  capture_output=True).returncode == 0 else base
+        r = subprocess.run(["git", "-C", src, "worktree", "add", "-b", branch, str(path), start], capture_output=True, text=True)
+        if r.returncode:
+            die(r.stderr.strip())
+        log(w, f"{a.lane}: worktree {path} on {branch} from {start}")
+    ls["worktree"] = str(path)
+    ls["branch"] = branch
+    write_json(d / "state.json", ls)
+    print(path)
+
+
+def cmd_launch(a):
+    w = find_work(a.work)
+    st = work_state(w)
+    if st["status"] == "planning":
+        die("not approved yet (factory approve)")
+    d = lane_dir(w, a.lane)
+    ls = read_json(d / "state.json")
+    fl = flow(ls["flow"])
+    refresh(w)
+    ls = read_json(d / "state.json")
+    steps = ls["steps"]
+    stuck = [s for s in steps if s["status"] == "running" and s.get("note") == "agent gone without a result"]
+    for s in stuck:  # its agent died: close what's left of its tab and start that step again
+        if s.get("agent"):
+            close_tab_of(s["agent"])
+        s["status"] = "waiting"
+        log(w, f"{a.lane}: {s['id']} round {s['round']} lost its agent; starting again")
+    if any(s["status"] == "running" for s in steps) and not a.force:
+        die(f"{a.lane}: a step is still running (factory status); --force to start another")
+
+    # Which step: the one asked for, a fix round, or the next waiting one.
+    if a.step == "ruling":
+        step = {"id": "ruling", "role": "architect", "review": True, "model": OTHER[ls["builder"]], "round": ls["round"]}
+    else:
+        changes = [i for i, s in enumerate(steps) if s["status"] == "changes"]
+        want = a.step or ("build" if changes else next((s["id"] for s in steps if s["status"] == "waiting"), None))
+        if not want:
+            die(f"{a.lane}: nothing to launch ({next_action(ls, fl)})")
+        step = next((s for s in steps if s["id"] == want), None) or die(f"{a.lane}: no step {want!r} in flow {ls['flow']}")
+        if want == "build" and changes:
+            ls["round"] += 1
+            for s in steps[changes[0]:]:
+                if s["review"]:
+                    s["status"] = "waiting"
+            step["round"] = ls["round"]
+        elif step["review"]:
+            step["round"] = ls["round"]
+
+    # The cross-model rule: a review never runs on the model that built the lane.
+    model = a.model or step["model"]
+    if step["review"] and model == ls["builder"]:
+        die(f"{a.lane}: {step['id']} would run on {model}, the builder's model; reviews run on {OTHER[ls['builder']]}")
+    step["model"] = model
+
+    brief = Path(a.brief).expanduser().resolve()
+    if not brief.exists():
+        die(f"no brief at {brief}")
+    tag = f"{step['id']}-r{step['round']}"
+    shutil.copy2(brief, d / "briefs" / f"{tag}.md")
+    p = project(st["project"])
+    cwd = Path(a.cwd or ls.get("worktree") or p["root"]).expanduser()
+    inbox = cwd / ".factory"
+    inbox.mkdir(exist_ok=True)
+    git_dir = subprocess.run(["git", "-C", cwd, "rev-parse", "--git-common-dir"], capture_output=True, text=True)
+    if git_dir.returncode == 0:
+        common = Path(git_dir.stdout.strip())
+        common = common if common.is_absolute() else (cwd / common).resolve()
+        exclude = common / "info" / "exclude"
+        if ".factory/" not in (exclude.read_text() if exclude.exists() else ""):
+            exclude.parent.mkdir(exist_ok=True)
+            with open(exclude, "a") as f:
+                f.write("\n.factory/\n")
+    result = inbox / f"result-{a.lane}-{tag}.md"
+    result.unlink(missing_ok=True)
+
+    spec = roster().get(ls["specialist"], {})
+    parts = [f"# Factory task: {ls['title']}, {step['id']} (round {step['round']})", "",
+             f"You are the **{step['role']}** for lane `{a.lane}` of `{w.parent.name}/{w.name}`, running on {model}.",
+             f"Work in `{cwd}`." + (f" Branch `{ls['branch']}`." if ls.get("branch") else ""),
+             f"Write your result to `{result}` (first line per the rules below), then stop.", "",
+             f"Project rules: `{p['root'] / p['rules']}`. Read them; they win any conflict.", ""]
+    contracts = sorted((w / "contracts").glob("*.md"))
+    if contracts:
+        parts += ["Contracts this work depends on (build and review against them exactly):"]
+        parts += [f"- `{c}`" for c in contracts] + [""]
+    parts += ["---", "", (SKILL / "RULES.md").read_text().strip(), "", "---", "", role_text(step["role"]), ""]
+    if not step["review"] and spec.get("lens"):
+        parts += ["## Your specialty", "", spec["lens"], ""]
+    parts += ["---", "", "# Your brief", "", brief.read_text().strip(), ""]
+    prompt = d / "prompts" / f"{tag}.md"
+    prompt.write_text("\n".join(parts))
+    local_prompt = inbox / f"prompt-{a.lane}-{tag}.md"
+    shutil.copy2(prompt, local_prompt)
+
+    m = models()[model]
+    argv = list(m["reads" if step["review"] else "writes"])
+    if model == "codex" and git_dir.returncode == 0:
+        argv += ["--add-dir", str(common)]
+    task = f"Read {local_prompt} in full and follow it; it is your whole task."
+    name = f"{a.lane} · {step['id']}"
+    r = herdr("tab.new", {"space": space_id(p["space"]), "name": name, "folder": str(cwd),
+                          "argv": argv, "task": task, "focus": False})
+    terminal = r.get("terminal")
+    if step["id"] != "ruling":
+        step.update(status="running", started=now(), agent=terminal, result=str(result))
+        step.pop("note", None)
+    else:
+        steps.append({**step, "status": "running", "started": now(), "agent": terminal, "result": str(result)})
+    write_json(d / "state.json", ls)
+    log(w, f"{a.lane}: launched {step['id']} round {step['round']} on {model} ({terminal})")
+    print(f"{name}: {model} in {terminal}; result → {result}")
+    if terminal and not a.no_wait:
+        clear_gates(terminal)
+
+
+def cmd_log(a):
+    w = find_work(a.work)
+    log(w, " ".join(a.text))
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="factory", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("new"); s.add_argument("project"); s.add_argument("slug"); s.add_argument("--title"); s.set_defaults(f=cmd_new)
+    s = sub.add_parser("render"); s.add_argument("work"); s.set_defaults(f=cmd_render)
+    s = sub.add_parser("approve"); s.add_argument("work"); s.set_defaults(f=cmd_approve)
+    s = sub.add_parser("ls"); s.set_defaults(f=cmd_ls)
+    s = sub.add_parser("status"); s.add_argument("work"); s.add_argument("--json", action="store_true"); s.set_defaults(f=cmd_status)
+    s = sub.add_parser("worktree"); s.add_argument("work"); s.add_argument("lane"); s.set_defaults(f=cmd_worktree)
+    s = sub.add_parser("launch"); s.add_argument("work"); s.add_argument("lane"); s.add_argument("--brief", required=True)
+    s.add_argument("--step"); s.add_argument("--cwd"); s.add_argument("--model", choices=list(OTHER))
+    s.add_argument("--force", action="store_true"); s.add_argument("--no-wait", action="store_true"); s.set_defaults(f=cmd_launch)
+    s = sub.add_parser("log"); s.add_argument("work"); s.add_argument("text", nargs="+"); s.set_defaults(f=cmd_log)
+    a = ap.parse_args()
+    WORK.mkdir(parents=True, exist_ok=True)
+    a.f(a)
+
+
+if __name__ == "__main__":
+    main()

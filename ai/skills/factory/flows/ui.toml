@@ -1,0 +1,21 @@
+name = "ui"
+max_fix_rounds = 3
+
+[[steps]]
+id = "build"
+role = "builder"
+
+[[steps]]
+id = "design"
+role = "design-reviewer"
+review = true
+
+[[steps]]
+id = "qa"
+role = "qa"
+review = true
+
+[[steps]]
+id = "review"
+role = "reviewer"
+review = true

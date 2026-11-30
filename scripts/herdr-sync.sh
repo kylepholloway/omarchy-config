@@ -36,6 +36,7 @@ skills_pull() {
     skillshare init --source "$REPO/ai/skills" --no-copy --no-git --skill --all-targets --mode merge </dev/null | tail -3
   fi
   skillshare sync </dev/null | tail -2
+  skillshare sync agents </dev/null | tail -1   # plain sync leaves agents out
   [[ -d $LIVE/mods/skillshare ]] || skillshare plugin add "$PANEL" --target herdr-app -g --no-place </dev/null | tail -1
   python3 "$REPO/scripts/skillshare-brand.py"
 }

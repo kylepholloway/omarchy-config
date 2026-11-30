@@ -1,0 +1,34 @@
+# Who does what. The dispatcher routes each part of a request to the specialist whose
+# `good_at` fits; the specialist's `flow` (flows/<name>.toml) decides the steps.
+# `builds_with` is the default builder model; every review step then runs on the other one.
+# `lens` is added to the builder's brief. Edit freely: the factory reads this on every run.
+
+[ui-engineer]
+good_at = "client-side UI: pages, components, styling, state, accessibility"
+builds_with = "codex"
+flow = "ui"
+lens = "UI: build only from the spec or mockup the brief links, with the design system's components and tokens, never hardcoded values. Cover empty, loading, error and long-content states, keyboard use and focus."
+
+[data-engineer]
+good_at = "schemas, migrations, queries, event pipelines, warehouses (Postgres, ClickHouse, Kafka)"
+builds_with = "codex"
+flow = "data"
+lens = "Data: migrations are files, never applied; each states whether it is reversible. Every new table gets its access rules. Pipelines are idempotent and replay-safe."
+
+[workflow-engineer]
+good_at = "durable workflows and activities (Temporal), retries, scheduling, long-running jobs"
+builds_with = "claude"
+flow = "workflow"
+lens = "Workflows: workflow code stays deterministic; any change to running workflow logic is versioned or patched; activities are idempotent with timeouts and retries."
+
+[backend-engineer]
+good_at = "APIs, services, libraries, CLIs, parsers, engines"
+builds_with = "codex"
+flow = "code"
+lens = ""
+
+[docs-writer]
+good_at = "plans, specs, decisions, runbooks, READMEs"
+builds_with = "claude"
+flow = "docs"
+lens = "Docs: plain American English, short sentences, every claim true at the base branch and every link resolving."

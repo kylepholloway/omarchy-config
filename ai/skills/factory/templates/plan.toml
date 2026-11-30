@@ -1,0 +1,29 @@
+# The dispatcher fills this in; `factory render` turns it into PLAN.md for Kyle.
+title = "{{title}}"
+project = "{{project}}"
+asked = """What Kyle asked, in his words."""
+size = "Small"            # Small, Standard or Large
+summary = """
+One paragraph in plain words: what gets built and why.
+"""
+done = [
+  "Each lane's PR open, checks green, reviewed by the other model.",
+]
+decisions = []            # questions only Kyle can answer, each with a recommendation
+risks = []
+
+# One [[lanes]] per part of the work. `specialist` is a roster.toml entry; `repo` a key in
+# the project file's [repos]. `after` lists contracts or lanes this one waits for.
+[[lanes]]
+id = "main"
+title = "The change"
+repo = "config"
+specialist = "backend-engineer"
+after = []
+
+# One [[contracts]] per interface lanes share, fixed (as contracts/<id>.md) before they start.
+# [[contracts]]
+# id = "c1"
+# title = "GET /usage response"
+# owner = "pricing"
+# what = "JSON: { period, lines: [{ meter, quantity, amount }] }"

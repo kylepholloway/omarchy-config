@@ -1,6 +1,6 @@
 # The software factory: design
 
-Draft, November 30, 2026, for Kyle to mark up before anything is built.
+Design drafted November 30, 2026; the first pieces are built (see **Built so far** at the end).
 
 Kyle hands a piece of work to one agent, the **dispatcher**. It works out which specialists
 the work needs, in which repos, in what order, and writes that up as a plan he reviews and
@@ -8,14 +8,10 @@ approves. Then a **lead** runs the work: it breaks it into tickets on the projec
 drives each part (a **lane**) through the flow that kind of work needs, with builders and
 reviewers as visible Herdr agents. No model reviews its own model's work.
 
-It is built from two things that already work:
-
-- **The Archway fleet** (`~/.archway-fleet`, `archway-brain/fleet/OPERATING.md`): an
-  orchestrator session that wakes every 15 minutes, writes briefs to files, starts Codex
-  builders and Claude reviewers in Herdr, reads their verdict files and keeps a state log.
-- **The Conductor** (CAVA, then `nessi-web-app/.conductor/AGENTS.md`): a folder per ticket
-  (`state.json`, `plan.md`, `findings.md`, `review-log.md`, `learnings.md`), a state machine
-  read fresh on every step, and three-strike escalation to Blocked.
+It grows out of the Archway fleet (`~/.archway-fleet`, `archway-brain/fleet/`): an orchestrator
+session that wakes every 15 minutes, writes briefs to files, starts Codex builders and Claude
+reviewers in Herdr, reads their verdict files and keeps a state log, with model-neutral roles
+and shared rules.
 
 From Paperclip it keeps one idea: the main agent routes work to the right specialist, and
 the specialist decides the flow. Not the org chart, the heartbeats or the cost.
@@ -187,33 +183,37 @@ Approve and Change buttons; the file stays the record either way.
 ## The work folder: state
 
 One folder per piece of work, on the machine that runs its lead, at
-`~/.factory/work/<project>/<id>-<slug>/`. It is the Conductor's track, with the lead's extras
-and one folder per lane. Not in git (it changes too fast); the board and GitHub or Jira stay
-the record of what shipped.
+`~/.factory/work/<project>/<id>/`. Not in git (it changes too fast); the board and GitHub or
+Jira stay the record of what shipped.
 
 ```
-~/.factory/work/archway/41-usage-billing/
-├── PLAN.md          the approved plan (above): scope, lanes, specialists, models
+~/.factory/work/archway/2026-11-30-usage-billing/
+├── plan.toml        the dispatcher's plan, machine-readable: lanes, specialists, models, order
+├── PLAN.md          rendered from plan.toml for Kyle to review and approve
 ├── spec.md          what exactly is built, requirement by requirement
-├── order.md         dependency order; what waits on what, and why
 ├── contracts/       one file per shared interface, fixed before its dependents start
-├── done.md          definition of done, checked at the end
-├── state.json       the lead's state: lanes, their states, wake-ups, counters
-├── log.md           newest-first updates (today's STATE.md UPDATE lines)
-├── learnings.md     what went wrong and the rule that came out of it
+├── state.json       the work's state: status, lanes, wake-ups
+├── log.md           newest-first updates, one line per check-in
+├── lessons.md       what went wrong and the rule that came out of it
 └── lanes/
     └── meter-events/
-        ├── state.json      the Conductor's state machine, per lane
-        ├── brief-*.md      every brief sent to a builder or reviewer
-        ├── verdict-*.md    every verdict, in the shape its flow step expects
-        ├── findings.md     open review findings
-        └── review-log.md   append-only review and fix rounds
+        ├── state.json      its steps from the flow, each with status, model, round, agent
+        ├── briefs/         every brief the lead wrote, one per step and round
+        ├── prompts/        what each agent was actually given (rules + role + brief)
+        └── results/        every handoff and verdict, one per step and round
 ```
 
-Each lane runs the Conductor's state machine: planning → implementing → reviewing →
-(needs_fixes → fixing → reviewing)* → complete → pr_open, or blocked. Three strikes before
-blocked: two retries (the second with the error), one debugging pass, then the ticket moves
-to Blocked on the board with a comment saying what was tried and what's needed.
+**A lane is its flow's steps, in order.** Each step is `waiting`, `running`, `approved`,
+`changes`, `blocked` or `skipped`. A review step that returns changes sends the lane back to
+its builder for a fix round, then reruns the reviews from the first one that asked for
+changes. After three fix rounds on one lane, the lead stops patching and asks the architect for
+a structural ruling, and if that doesn't settle it, the lane is marked blocked and Kyle is
+asked. The same lessons the Archway fleet learned the hard way.
+
+**Results use the Archway fleet's formats.** A builder's handoff starts with
+`HANDOFF: DONE at <sha>` (or `HANDOFF: BLOCKED`), a reviewer's verdict with
+`VERDICT: APPROVE at <sha>`, `VERDICT: CHANGES REQUESTED at <sha>` or `VERDICT: ESCALATE at <sha>`,
+so the state can be read without guessing.
 
 ## Trackers
 
@@ -270,3 +270,39 @@ piece of work. Nothing it uses is moved or changed until then.
   notes leaned toward a fresh dispatcher on a timer)? A fresh one per request is cheaper and
   can't drift; the work folders carry the memory.
 - **Plan viewer.** Herdr's Files panel, an editor split, or a small Herdr mod from day one?
+
+## Built so far (November 30, 2026)
+
+| Piece | Where | State |
+|---|---|---|
+| Roles: builder, reviewer, qa, architect, security, design, data and workflow reviewers | `ai/agents/` | Written; Skillshare links them into Claude Code, OpenCode and Copilot |
+| Shared rules every agent follows | `ai/skills/factory/RULES.md` | Written |
+| Roster and flows (code, ui, data, workflow, docs) | `ai/skills/factory/roster.toml`, `flows/` | Written |
+| Projects: Archway, omarchy-config | `ai/skills/factory/projects/` | Archway's points at archway-brain's rules |
+| The `factory` tool: new, render, approve, ls, status, worktree, launch, log | `ai/skills/factory/bin/factory` | Smoke-tested end to end (below) |
+| The skill a dispatcher or lead follows | `ai/skills/factory/SKILL.md` | Written |
+| Trackers, the dispatcher's ticket creation, Herdr board, home server | | Not yet |
+
+**Smoke test, November 30, 2026:** a one-lane docs change in a throwaway repo. Planned,
+rendered to `PLAN.md`, approved, given a worktree; the launcher refused a Claude review of a
+Claude build; a Claude builder committed and handed off in the expected format; a Codex
+reviewer then reviewed it. Two lessons went into the launcher:
+
+- In a new folder Claude's trust dialog defaults to **"No, exit"**, so a blind Enter quits it.
+  The launcher reads which option is selected and moves to "Yes, I trust this folder" first
+  (Codex's dialog defaults to "Trust and continue").
+- An agent can exit back to a shell, leaving its terminal alive. The tool counts that as gone;
+  relaunching the step closes the dead tab and starts it again.
+- Codex reviewers need a writable sandbox: their verdict file is written in the worktree
+  (`.factory/`, git-excluded), since a sandbox can't write elsewhere.
+
+**Try it:**
+
+```sh
+F=~/.agents/skills/factory/bin/factory
+$F new omarchy-config my-change --title "My change"   # then fill in its plan.toml
+$F render my-change                                    # PLAN.md to review
+$F approve my-change && $F worktree my-change main
+$F launch my-change main --brief brief.md              # the builder, as a Herdr agent
+$F status my-change                                    # at each check-in
+```

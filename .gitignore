@@ -28,3 +28,4 @@ link-router/profiles.conf
 # Herdr writes these into every mod folder on start
 config/herdr-app/mods/*/gpui-kit.d.ts
 config/herdr-app/mods/*/jsconfig.json
+__pycache__/
