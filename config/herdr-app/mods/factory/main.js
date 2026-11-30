@@ -41,7 +41,7 @@ function prettyResult(text) {
 
 // A run's Map (map.js), and the whole Factory, each as a full tab.
 function openMap(ref, title) { run("tab.new", { name: `Map · ${title}`, mod: "factory", focus: true, props: { map: ref } }); }
-function openFlow(name) { run("tab.new", { name: `Flow · ${name}`, mod: "factory", focus: true, props: { flow: name } }); }
+function openFlow(name) { run("tab.new", { name: `Factory · ${name}`, mod: "factory", focus: true, props: { flow: name } }); }
 function openFull() { run("tab.new", { name: "Factory", mod: "factory", focus: true, props: { full: true } }); run("layout.hide", { id: "factory-panel" }); }
 
 // Open a markdown file rendered, as a tab: the Plan view for a plan, read-only for results.
@@ -60,7 +60,7 @@ export default class Factory extends View {
     this.data = null;
     this.error = null;
     this.flowData = null;
-    this.newFlow = InputState.new({ placeholder: "new flow name, e.g. mobile" });
+    this.newFlow = InputState.new({ placeholder: "a new kind of work, e.g. mobile" });
     this.load(cx);
     this.loadFlows(cx);
     // Only while the panel is shown: a hidden panel does no work.
@@ -68,7 +68,8 @@ export default class Factory extends View {
   }
 
   shown() {
-    const find = (n) => n?.id === "factory-panel" ? n : (n?.children ?? []).map(find).find(Boolean);
+    const id = props()?.view === "inbox" ? "inbox-panel" : "factory-panel";
+    const find = (n) => n?.id === id ? n : (n?.children ?? []).map(find).find(Boolean);
     const node = find(layout());
     return node && !node.hidden;
   }
@@ -227,7 +228,7 @@ export default class Factory extends View {
     const d = this.flowData;
     if (!d) return [div().text_color(t.dim).child("Reading flows…")];
     const card = (f) => v_flex().id(`flow-${f.name}`).gap(10).p(14).rounded(12).border(1).border_color(t.border).bg(t.chrome)
-      .cursor_pointer().hover((st) => st.border_color(t.accent)).on_click(() => openFlow(f.name)).tooltip("Open its canvas to edit it")
+      .cursor_pointer().hover((st) => st.border_color(t.accent)).on_click(() => openFlow(f.name)).tooltip("Open it on its canvas to edit it")
       .child(h_flex().gap(8).items_center()
         .child(svg("mods/factory/icons/flows.svg").size(15).flex_none().text_color(t.accent))
         .child(div().text_size(14).font_semibold().text_color(t.foreground).child(f.name))
@@ -256,12 +257,12 @@ export default class Factory extends View {
     };
     return [
       ...(this.flowNote ? [div().text_size(11.5).text_color(t.muted).child(this.flowNote)] : []),
-      div().text_size(11.5).text_color(t.dim).child("One flow per kind of work. The dispatcher sends each part of a task to the flow whose \"used for\" fits; its build station's model builds and the other model reviews. Click a flow to edit it on its canvas."),
+      div().text_size(11.5).text_color(t.dim).child("One orchestration per kind of work. Dispatch sends each part of a task to the one whose \"used for\" fits; its build station's model builds and the other model reviews. Click one to edit it on its canvas."),
       ...d.flows.map(card),
       h_flex().gap(8).items_center().px(14).py(10).rounded(12).border(1).border_color(t.border)
         .child(h_flex().h(28).flex_1().min_w(0).px(9).items_center().rounded(7).border(1).border_color(t.border).bg(t.background)
           .child(Input.new(this.newFlow).flex_1().min_w(0).h_full().text_size(12).text_color(t.foreground)))
-        .child(this.small(t, "new-flow", "New flow", create, true)),
+        .child(this.small(t, "new-flow", "New", create, true)),
     ];
   }
 
@@ -422,7 +423,7 @@ export default class Factory extends View {
       .child(h_flex().h(56).flex_none().px(18).gap(10).items_center().border_b(1).border_color(t.border).bg(t.chrome)
         .child(svg("mods/factory/icons/flows.svg").size(18).text_color(t.accent))
         .child(v_flex().flex_1().min_w(0)
-          .child(div().text_size(15).font_semibold().child(`${this.flowName} flow`))
+          .child(div().text_size(15).font_semibold().child(this.flowName))
           .child(h_flex().gap(6).items_center().pt(2)
             .child(div().flex_none().text_size(11).text_color(t.dim).child("Used for"))
             .child(h_flex().h(24).flex_1().min_w(0).max_w(560).px(8).items_center().rounded(6).border(1).border_color(t.border).bg(t.background)
@@ -540,7 +541,7 @@ export default class Factory extends View {
           const w = (this.data?.works ?? []).find((x) => `${x.project}/${x.id}` === it.work);
           return openDoc(it.open, "Plan", { work: it.work, dispatcher: w?.dispatcher });
         }
-        if (it.kind === "ruling") { this.tab = "work"; return; }
+        if (it.kind === "ruling") return openMap(it.work, it.title);
         if (it.open) openDoc(it.open, it.step ? `${it.step} result` : "Result");
       };
       return h_flex().id(`inbox-${i}`).gap(10).px(10).py(9).rounded(8).items_start().cursor_pointer()
@@ -564,38 +565,30 @@ export default class Factory extends View {
     if (this.mapRef) return this.renderMapTab(t);
     const works = this.data?.works ?? [];
     const inboxCount = this.inboxItems().length;
-    if (this.tab === "work" || this.tab === "agents") this.tab = null;
-    this.tab ??= "inbox";
-    // A fleet's live view (its Map) opens from its lead's card in the sidebar; there is no Runs list.
-    // Agents live in the sidebar (cards, fleets nested under their lead), so the panel is
-    // what the sidebar can't show: what waits on Kyle, and the flows.
-    const tabs = [["inbox", "Inbox", inboxCount], ["flows", "Flows", this.flowData?.flows.length ?? 0]];
-    const tabEl = ([id, name, n]) => h_flex().id(`tab-${id}`).h(28).px(9).gap(5).items_center().rounded(6).cursor_pointer()
-      .bg(this.tab === id ? t.selected : "#00000000").text_color(this.tab === id ? t.foreground : t.muted).text_size(12)
-      .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { this.tab = id; if (id === "flows") this.loadFlows(cx); else if (id !== "agents") this.load(cx); cx.notify(); })
-      .child(name)
-      .when(n > 0, (el) => el.child(div().px(5).rounded(7).text_size(10.5)
-        .bg(id === "inbox" ? (t.blocked ?? t.ansi3) + "40" : t.hover).text_color(id === "inbox" ? t.foreground : t.dim).child(String(n))));
-    const body = this.error ? [div().text_size(12).text_color(t.ansi1).child(`Couldn't read the factory: ${this.error}`)]
-      : !this.data && this.tab !== "agents" && this.tab !== "flows" ? [div().text_color(t.dim).child("Reading…")]
-      : this.tab === "inbox" ? this.inbox(t)
-      : this.tab === "flows" ? this.flows(t)
-      : works.length ? [this.full ? h_flex().flex_wrap().gap(14).items_start().children(works.map((w) => div().w(620).child(this.work(t, w))))
-        : v_flex().gap(12).children(works.map((w) => this.work(t, w)))]
-      : [this.empty(t, "No factory work yet.", "Ask a Claude session to dispatch a piece of work (the factory skill); it shows here once planned.")];
+    // Two panels from one mod: the Inbox (props.view "inbox") and the Factory (the orchestrations).
+    const inboxView = props()?.view === "inbox";
+    const panelId = inboxView ? "inbox-panel" : "factory-panel";
+    const count = inboxView ? this.inboxItems().length : this.flowData?.flows.length ?? 0;
+    const body = inboxView
+      ? (this.error ? [div().text_size(12).text_color(t.ansi1).child(`Couldn't read the factory: ${this.error}`)]
+        : !this.data ? [div().text_color(t.dim).child("Reading…")] : this.inbox(t))
+      : this.flows(t);
     return v_flex().id("factory").size_full().min_h(0).overflow_hidden()
       .when(!this.full, (el) => el.rounded(10).border_1().border_color(t.border))
       .bg(t.background).text_color(t.foreground).text_size(12.5)
       .child(h_flex().h(44).flex_none().pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
-        .child(svg("mods/factory/factory.svg").size(16).flex_none().text_color(t.foreground))
-        .child(div().text_size(14).font_semibold().child("Factory"))
-        .child(h_flex().flex_1().gap(2).pl(6).children(tabs.map(tabEl)))
-        .when(!this.full, (el) => el
+        .child(svg(inboxView ? "mods/factory/icons/inbox.svg" : "mods/factory/factory.svg").size(16).flex_none().text_color(t.foreground))
+        .child(div().text_size(14).font_semibold().child(inboxView ? "Inbox" : "Factory"))
+        .when(count > 0, (el) => el.child(div().px(6).rounded(7).text_size(10.5)
+          .bg(inboxView ? (t.blocked ?? t.ansi3) + "40" : t.hover).text_color(inboxView ? t.foreground : t.dim).child(String(count))))
+        .child(div().flex_1())
+        .when(!this.full && !inboxView, (el) => el
           .child(div().id("factory-expand").size(26).flex().items_center().justify_center().rounded(6).text_color(t.dim).tooltip("Open the Factory full size, as a tab")
             .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => openFull())
-            .child(svg("mods/factory/icons/expand.svg").size(13)))
+            .child(svg("mods/factory/icons/expand.svg").size(13))))
+        .when(!this.full, (el) => el
           .child(div().id("factory-close").size(26).flex().items_center().justify_center().rounded(6).text_color(t.dim)
-            .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => run("layout.hide", { id: "factory-panel" }))
+            .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => run("layout.hide", { id: panelId }))
             .child(svg("mods/pane/close.svg").size(13)))))
       .child(v_flex().id("factory-list").flex_1().min_h(0).overflow_y_scrollbar().px(12).py(12).gap(8).children(body));
   }

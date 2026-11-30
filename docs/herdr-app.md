@@ -54,8 +54,9 @@ project's coding agents as cards. It replaces Herdr's separate Agents panel.
   it 6): `my-spaces` checks every 20 seconds and rewrites the Brands layout only when it
   changes.
 - **Window title** names the active project ("Archway · Herdr") for the window switcher.
-- **Top bar** (`my-tabs`, a clone of Herdr's `tabs`): Files, Changes, **Factory** (the
-  software factory's work, [factory.md](factory.md)) and **Skills** ([skills.md](skills.md)). Its tab
+- **Top bar** (`my-tabs`, a clone of Herdr's `tabs`): Files, Changes, **Inbox** (what
+  waits on you, with its count), **Factory** (the orchestrations, [factory.md](factory.md)) and
+  **Skills** ([skills.md](skills.md)). Its tab
   list (brand-tinted tabs, logo on Home) is switched off; the code is kept in `main.js`.
 
 ## Files

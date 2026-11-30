@@ -56,7 +56,7 @@ export default class Tabs extends View {
       const fresh = items.filter((i) => !this.seen.has(itemKey(i)));
       for (const i of fresh) {
         notify({ title: i.title, body: i.detail ?? "", level: i.kind === "plan" ? "info" : "warning",
-          action: { name: "layout.show", args: { id: "factory-panel" } } });
+          action: { name: "layout.show", args: { id: "inbox-panel" } } });
         this.seen.add(itemKey(i));
       }
       // Forget items that left the inbox, so one that comes back is news again.
@@ -189,7 +189,7 @@ export default class Tabs extends View {
       .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
       .on_click(() => run("layout.toggle", { id: "skillshare-panel" }))
       .child(svg("mods/my-tabs/skills.svg").size(14)).child("Skills");
-    // Factory: the software factory's work, lanes and steps (mods/factory, docs/factory.md).
+    // Factory: the orchestrations, one per kind of work (mods/factory, docs/factory.md).
     const factory = find(root, "factory-panel");
     const factoryOn = factory && !factory.hidden;
     const waiting = this.inbox.length + agents().filter(a => a.status === "blocked").length;
@@ -197,8 +197,15 @@ export default class Tabs extends View {
       .text_size(12).bg(factoryOn ? t.selected : t.chrome).text_color(factoryOn ? t.foreground : t.muted)
       .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
       .on_click(() => run("layout.toggle", { id: "factory-panel" }))
-      .child(svg("mods/my-tabs/factory.svg").size(14)).child("Factory")
-      // Waiting on Kyle: the factory's inbox plus any agent that needs him right now.
+      .child(svg("mods/my-tabs/factory.svg").size(14)).child("Factory");
+    // Inbox: what waits on Kyle (the factory's inbox plus any agent that needs him), with its count.
+    const inboxNode = find(root, "inbox-panel");
+    const inboxOn = inboxNode && !inboxNode.hidden;
+    const inboxButton = h_flex().id("panel-inbox").h(26).px(8).gap(5).flex_none().items_center().rounded(6)
+      .text_size(12).bg(inboxOn ? t.selected : t.chrome).text_color(inboxOn ? t.foreground : t.muted)
+      .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
+      .on_click(() => run("layout.toggle", { id: "inbox-panel" }))
+      .child(svg("mods/my-tabs/inbox.svg").size(14)).child("Inbox")
       .when(waiting > 0, el => el.child(div().min_w(16).h(16).px(4).flex().items_center().justify_center().rounded(8)
         .bg(t.blocked ?? t.ansi3).text_color(t.background).text_size(10.5).font_bold().child(String(waiting))));
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
@@ -209,6 +216,7 @@ export default class Tabs extends View {
       .child(div().flex_1().min_w(0).h_full())
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
+      .when(Boolean(inboxNode), el => el.child(inboxButton))
       .when(Boolean(factory), el => el.child(factoryButton))
       .when(Boolean(skills), el => el.child(skillsButton))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/my-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))

@@ -161,6 +161,28 @@
               "max": 720
             },
             {
+              "id": "inbox-panel",
+              "type": "column",
+              "hidden": true,
+              "children": [
+                {
+                  "id": "inbox",
+                  "type": "block",
+                  "content": {
+                    "mod": "factory",
+                    "props": {
+                      "view": "inbox"
+                    }
+                  }
+                }
+              ],
+              "size": {
+                "px": 400
+              },
+              "min": 320,
+              "max": 700
+            },
+            {
               "id": "factory-panel",
               "type": "column",
               "hidden": true,
