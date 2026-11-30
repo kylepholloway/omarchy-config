@@ -1,0 +1,16 @@
+# Holloway Network. Rules: the folder's CLAUDE.md and each repo's own.
+name = "Holloway Network"
+space = "Holloway Network"
+tracker = { kind = "none" }
+rules = "CLAUDE.md"
+
+[folder]                      # per machine (hostname -s); add omarchy and ai when they have the repos
+kyle = "~/Documents/Work/holloway-network"
+
+[repos.holloway-network]
+path = "holloway-network"
+base = "main"
+
+[repos.family-cookbook]
+path = "family-cookbook"
+base = "dev"

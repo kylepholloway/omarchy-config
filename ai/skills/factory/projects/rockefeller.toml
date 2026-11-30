@@ -1,0 +1,16 @@
+# Rockefeller. Its board is Jira; the lead uses the Atlassian connector (set the project key).
+name = "Rockefeller"
+space = "Rockefeller"
+tracker = { kind = "jira", project = "" }
+rules = "CLAUDE.md"
+
+[folder]
+kyle = "~/Documents/Work/rockefeller"
+
+[repos.public-website]
+path = "public-website"
+base = "main"
+
+[repos.impact-report]
+path = "impact-report"
+base = "dev"

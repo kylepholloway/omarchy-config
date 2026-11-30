@@ -1,6 +1,6 @@
-# This repo: Kyle's machine setup and the factory itself.
-name = "omarchy-config"
-space = "Mac"
+# Personal projects, including this repo (Kyle's machine setup and the factory itself).
+name = "Personal"
+space = "Personal"
 tracker = { kind = "none" }
 rules = "omarchy-config/README.md"
 
@@ -10,4 +10,8 @@ omarchy = "~/Work/Personal"
 
 [repos.config]
 path = "omarchy-config"
+base = "main"
+
+[repos.ryan-holloway]
+path = "ryan-holloway"
 base = "main"

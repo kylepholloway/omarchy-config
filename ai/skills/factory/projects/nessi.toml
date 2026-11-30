@@ -1,0 +1,12 @@
+# Nessi.
+name = "Nessi"
+space = "Nessi"
+tracker = { kind = "none" }
+rules = "CLAUDE.md"
+
+[folder]
+kyle = "~/Documents/Work/nessi"
+
+[repos.web]
+path = "nessi-web-app"
+base = "main"

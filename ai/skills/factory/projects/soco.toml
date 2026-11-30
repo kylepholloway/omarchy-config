@@ -1,0 +1,12 @@
+# SoCo.
+name = "SoCo"
+space = "SoCo"
+tracker = { kind = "none" }
+rules = "CLAUDE.md"
+
+[folder]
+kyle = "~/Documents/Work/soco"
+
+[repos.web]
+path = "soco-web-app"
+base = "main"

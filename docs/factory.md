@@ -273,7 +273,7 @@ piece of work. Nothing it uses is moved or changed until then.
 | Roles: builder, reviewer, qa, architect, security, design, data and workflow reviewers | `ai/agents/` | Written; Skillshare links them into Claude Code, OpenCode and Copilot |
 | Shared rules every agent follows | `ai/skills/factory/RULES.md` | Written |
 | Flows (code, ui, data, workflow, docs) | `ai/skills/factory/flows/` | Written |
-| Projects: Archway, omarchy-config | `ai/skills/factory/projects/` | Archway's points at archway-brain's rules |
+| Projects: Archway (GitHub), Rockefeller (Jira; project key to set), Holloway Network, Nessi, SoCo, Personal (this repo) | `ai/skills/factory/projects/` | Folders for this Mac; Omarchy and homelab (`ai`) lines get added when those machines have the repos |
 | The `factory` tool: new, render, approve, ls, status, worktree, launch, log | `ai/skills/factory/bin/factory` | Smoke-tested end to end (below) |
 | The skill a dispatcher or lead follows | `ai/skills/factory/SKILL.md` | Written |
 | Two top-bar panels, **Inbox** (what waits on Kyle, with the count and notifications) and **Factory** (the orchestrations; earlier a tabbed panel). Agents and fleets live in the sidebar. **Inbox:** questions (`Needs Kyle:`), blocked lanes, rulings, plans to approve, any agent that needs you. **Runs:** every piece of work, its lanes and steps; **Open plan** opens it rendered, a finished step opens its result rendered, a running one goes to its agent | `config/herdr-app/mods/factory`, the **Factory** button in the top bar | Built (`factory board` feeds it) |
