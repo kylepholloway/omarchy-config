@@ -4,6 +4,7 @@ max_fix_rounds = 3
 [[steps]]
 id = "build"
 role = "builder"
+skills = ["context7-mcp"]
 
 [[steps]]
 id = "design"

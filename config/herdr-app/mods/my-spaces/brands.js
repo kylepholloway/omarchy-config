@@ -49,3 +49,12 @@ export function brandFor(name, folder) {
 }
 
 export const logoPath = (b) => DIR + b.logo;
+
+// Kyle's other machines (the names `hc machine ls` shows) and how the sidebar marks them:
+// `note` after the name; an optional `color` (hex or theme token) tints its icon, name and card
+// border. Left out, the card uses the theme's border like this computer's.
+export const REMOTES = {
+  "vm-ai": { note: "home server" },
+};
+
+export const remoteFor = (name) => (name ? REMOTES[name] ?? null : null);

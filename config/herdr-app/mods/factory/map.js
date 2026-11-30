@@ -1,4 +1,8 @@
-// The Map: one run (a piece of factory work) drawn as a canvas. Its contracts sit in the first
+// The canvas, used two ways: a flow's editor (flowLayout: its stations in a row, each an agent
+// with its skills) and a run's live view (mapLayout: the flows the dispatcher chose, one lane
+// each).
+
+// A run: one piece of factory work drawn as a canvas. Its contracts sit in the first
 // column; each lane is a row of stations, starting after the contracts and lanes it waits on.
 // Connectors are real curves (PathBuilder, the way Agenttrail draws its map): solid along a
 // lane, lit up to where it is; dashed from a contract or a lane to what waits on it. The live
@@ -49,7 +53,17 @@ export function mapLayout(w) {
   const at = Object.fromEntries(nodes.map((n) => [n.id, n]));
   const width = Math.max(...nodes.map((n) => n.x + CW), 400) + PAD;
   const height = Math.max(...nodes.map((n) => n.y + CH), 200) + PAD;
-  return { nodes, edges: edges.filter((e) => at[e.from] && at[e.to]), at, width, height };
+  return { nodes, edges: edges.filter((e) => at[e.from] && at[e.to]), at, width, height, cw: CW, ch: CH };
+}
+
+// A flow: its stations left to right, then an "add a station" node.
+export const FCW = 210, FCH = 132;
+export function flowLayout(steps, withAdd) {
+  const nodes = steps.map((s, j) => ({ kind: "flow", id: `f:${j}`, x: PAD + j * (FCW + GX), y: PAD + HEAD, s, j }));
+  if (withAdd) nodes.push({ kind: "add", id: "f:add", x: PAD + steps.length * (FCW + GX), y: PAD + HEAD + (FCH - 64) / 2, h: 64 });
+  const edges = nodes.slice(1).map((n, i) => ({ from: nodes[i].id, to: n.id, kind: n.kind === "add" ? "line" : "lit" }));
+  const at = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  return { nodes, edges, at, width: PAD * 2 + nodes.length * (FCW + GX), height: PAD * 2 + HEAD + FCH, cw: FCW, ch: FCH };
 }
 
 export function fitMap(v, geo) {
@@ -72,7 +86,8 @@ function edgeLayer(t, v, geo, color) {
   const style = { line: [1.5, null, t.border], lit: [2, null, color], contract: [1.5, [5, 6], t.accent + "aa"], lane: [2, [8, 6], t.ansi3 + "aa"] };
   const layers = geo.edges.map((e) => {
     const a = geo.at[e.from], b = geo.at[e.to];
-    const x1 = (a.x + CW) * z, y1 = (a.y + CH / 2) * z, x2 = b.x * z, y2 = (b.y + CH / 2) * z;
+    const ah = a.h ?? geo.ch, bh = b.h ?? geo.ch;
+    const x1 = (a.x + geo.cw) * z, y1 = (a.y + ah / 2) * z, x2 = b.x * z, y2 = (b.y + bh / 2) * z;
     const bend = Math.max(24, (x2 - x1) / 2);
     const [width, dash, c] = style[e.kind];
     let p = PathBuilder.stroke(width * Math.max(0.7, z));
@@ -96,9 +111,10 @@ function dots(t, v) {
   return window.paint_path(v.dotCache.p, t.border + "88").absolute().left(0).top(0).size_full();
 }
 
-function nodeEl(t, v, n, ctx) {
+function nodeEl(t, v, n, ctx, geo) {
   const z = v.zoom;
-  const box = div().id(n.id).absolute().left(v.pan.x + n.x * z).top(v.pan.y + n.y * z).w(CW * z).h(CH * z).rounded(10 * z).overflow_hidden();
+  const box = div().id(n.id).absolute().left(v.pan.x + n.x * z).top(v.pan.y + n.y * z).w(geo.cw * z).h((n.h ?? geo.ch) * z).rounded(10 * z).overflow_hidden();
+  if (ctx.node) { const el = ctx.node(n, z, box); if (el) return el; }
   const tx = (size) => size * z;
   if (n.kind === "contract") {
     const c = n.c;
@@ -122,7 +138,7 @@ function nodeEl(t, v, n, ctx) {
     .tooltip(`${l.title} · ${s.role} on ${s.model === "claude" ? "Claude" : "Codex"} · ${s.status}${s.note ? `\n${s.note}` : ""}${live ? "\nClick to go to its agent" : done ? "\nClick to read its result" : ""}`)
     .child(v_flex().gap(tx(4))
       .child(h_flex().gap(tx(6)).items_center()
-        .child(div().flex_1().min_w(0).truncate().text_size(tx(9.5)).text_color(t.dim).font_family("monospace").child(`${l.title}${s.round ? ` · round ${s.round}` : ""}`.toUpperCase()))
+        .child(div().flex_1().min_w(0).truncate().text_size(tx(9.5)).text_color(t.dim).font_family("monospace").child(`${l.title}${l.flow ? ` · ${l.flow}` : ""}${s.round ? ` · round ${s.round}` : ""}`.toUpperCase()))
         .child(image(`icons/${s.model}.svg`).size(tx(12)).flex_none()))
       .child(h_flex().gap(tx(7)).items_center()
         .child(s.status === "running" ? svg("mods/workspace-chrome/spinner.svg").size(tx(15)).text_color(color).spin(900)
@@ -135,8 +151,11 @@ function nodeEl(t, v, n, ctx) {
 }
 
 export function renderMap(t, v, w, ctx) {
-  const geo = mapLayout(w);
-  if (!v.zoom || v.mapFor !== w.id) { v.mapFor = w.id; v.zoom = 1; v.pan = { x: 20, y: 20 }; v.fitted = false; }
+  return renderCanvas(t, v, mapLayout(w), { ...ctx, key: w.id });
+}
+
+export function renderCanvas(t, v, geo, ctx) {
+  if (!v.zoom || v.mapFor !== ctx.key) { v.mapFor = ctx.key; v.zoom = 1; v.pan = { x: 20, y: 20 }; v.fitted = false; }
   if (v.mapSize && !v.fitted) { fitMap(v, geo); v.fitted = true; }
   const color = ctx.color;
   const tool = (id, label, action) => h_flex().id(id).h(28).min_w(28).px(8).items_center().justify_center().rounded(6).cursor_pointer()
@@ -157,16 +176,17 @@ export function renderMap(t, v, w, ctx) {
       else v.pan = { x: v.pan.x + e.delta.x, y: v.pan.y + e.delta.y };
       cx.notify();
     })
-    .when(Boolean(v.mapSize), (el) => el.child(dots(t, v)).children(edgeLayer(t, v, geo, color)).children(geo.nodes.map((n) => nodeEl(t, v, n, ctx))))
+    .when(Boolean(v.mapSize), (el) => el.child(dots(t, v)).children(edgeLayer(t, v, geo, color)).children(geo.nodes.map((n) => nodeEl(t, v, n, ctx, geo))))
     .child(h_flex().absolute().left(14).top(14).gap(2).px(4).py(3).rounded(8).border(1).border_color(t.border).bg(t.chrome)
       .child(tool("map-out", "−", () => zoomBy(v, 0.85)))
       .child(div().w(46).text_size(11.5).text_color(t.muted).text_center().child(`${Math.round((v.zoom ?? 1) * 100)}%`))
       .child(tool("map-in", "+", () => zoomBy(v, 1.18)))
       .child(div().w(1).h(18).mx(3).bg(t.border))
       .child(tool("map-fit", "Fit", () => fitMap(v, geo))))
-    .child(h_flex().absolute().right(14).top(14).gap(12).px(12).py(7).rounded(8).border(1).border_color(t.border).bg(t.chrome).text_size(11).text_color(t.muted)
+    .when(ctx.legend !== false, (el) => el.child(h_flex().absolute().right(14).top(14).gap(12).px(12).py(7).rounded(8).border(1).border_color(t.border).bg(t.chrome).text_size(11).text_color(t.muted)
       .child(h_flex().gap(5).items_center().child(div().w(18).h(2).bg(color)).child("done"))
       .child(h_flex().gap(5).items_center().child(div().w(18).h(2).bg(t.border)).child("to come"))
       .child(h_flex().gap(5).items_center().child(div().w(18).h(0).border_t(2).border_color(t.accent + "aa")).child("contract"))
-      .child(h_flex().gap(5).items_center().child(div().w(18).h(0).border_t(2).border_color(t.ansi3 + "aa")).child("waits on lane")));
+      .child(h_flex().gap(5).items_center().child(div().w(18).h(0).border_t(2).border_color(t.ansi3 + "aa")).child("waits on lane"))))
+    .children(ctx.overlay ? [ctx.overlay] : []);
 }

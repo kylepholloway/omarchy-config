@@ -102,7 +102,7 @@
                     "width": 1,
                     "color": "selected"
                   },
-                  "radius": 0,
+                  "radius": 12,
                   "gap": 8,
                   "lone": true
                 }
@@ -199,7 +199,7 @@
   ],
   "background": "canvas",
   "theme": {
-    "light": "banana-blueberry",
+    "light": "omarchy",
     "dark": "omarchy"
   },
   "terminal_padding": [

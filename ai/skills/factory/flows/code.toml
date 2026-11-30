@@ -1,10 +1,12 @@
-# The default flow for code. Steps run in order; review steps run on the other model from the builder.
+# Edited in Herdr's Factory panel (Flows), 2026-11-30. Steps run in order;
+# review steps run on the other model from the builder.
 name = "code"
 max_fix_rounds = 3
 
 [[steps]]
 id = "build"
 role = "builder"
+skills = ["context7-mcp"]
 
 [[steps]]
 id = "qa"

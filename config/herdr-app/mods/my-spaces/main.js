@@ -4,7 +4,10 @@
 // switch, right-click for its menu, drag to reorder.
 
 import { View, div, svg, image } from "gpui-kit";
-import { brandFor, logoPath, machineLabel } from "./brands.js";
+import { brandFor, logoPath, machineLabel, remoteFor } from "./brands.js";
+
+// A remote machine's mark color as #rrggbb (REMOTES in brands.js), or null.
+const remoteTint = (m, t) => { const c = remoteFor(m)?.color; const v = c?.startsWith("#") ? c : t[c]; return /^#[0-9a-f]{6}/i.test(v ?? "") ? v.slice(0, 7) : null; };
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { checking, spaces, machines, panes, agents, setAgentOrder, setWindowTitle, run, openOverlay, closeOverlay, knownAgents, props, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
 
@@ -429,7 +432,9 @@ export default class Spaces extends View {
       return rows.map(draw);
     }
     const machineNames = [null, ...remote];
-    return machineNames.flatMap((m) => {
+    // Expanded, each machine is one card (its header, its spaces and their agents) outlined in
+    // its color (REMOTES in brands.js) or the theme's border; the list then scrolls by card.
+    return machineNames.flatMap((m, gi) => {
       const mine = rows.filter((r) => (r.w.machine ?? null) === m);
       const repair = this.reconnecting[m];
       const machine = this.machines.find(k => k.name === m) ?? repair?.machine;
@@ -437,10 +442,13 @@ export default class Spaces extends View {
       const rebuilt = this.rebuilt(machine) || !!repair;
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null;
       const folded = this.folded.has(m);
-      const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none();
+      const look = remoteFor(m);
+      const mc = remoteTint(m, t);
+      const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none().when(Boolean(mc), el => el.text_color(mc));
       const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
       const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().text_size(11).text_color(t.dim)
         .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : this.here))
+        .rounded(7).when(Boolean(mc), el => el.text_color(mc))
         .cursor_pointer().hover(s => s.bg(t.hover))
         .on_click((_e, cx) => {
           if (collapsed && login) { run("app.settings", { section: "machines" }); return; }
@@ -453,7 +461,8 @@ export default class Spaces extends View {
           .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }); }).child("⚠")))
         .when(!collapsed, el => el.child(icon))
         .when(collapsed, el => el.child(div().relative().flex_none().child(icon).when(Boolean(m), el => el.child(badge))))
-        .when(!collapsed, el => el.child(div().flex_1().truncate().child(m ?? this.here))
+        .when(!collapsed, el => el.child(div().flex_1().truncate().when(Boolean(mc), el => el.font_semibold()).child(m ?? this.here))
+          .when(Boolean(look?.note), el => el.child(div().flex_none().text_color(t.dim).child(look.note)))
           .when(!connected && !rebuilt && !login, el => el.child(div().flex_none().child((machine?.state ?? "asleep").replace(/_/g, " "))))
           .when(rebuilt, el => el.child(h_flex().flex_none().gap(3).items_center()
             .child(div().max_w(140).truncate().child(repair?.error || "rebuilt ·"))
@@ -473,7 +482,7 @@ export default class Spaces extends View {
           .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
             .child(svg("mods/workspace-chrome/plus.svg").size(10))))
         .when(!collapsed, el => el.child(svg("mods/workspace-chrome/plus.svg").size(12)).child("New space there"));
-      if (!collapsed && rebuilt) { before += 1; return [head]; }
+      if (!collapsed && rebuilt) return [v_flex().id(`machine-card-${m ?? "local"}`).flex_none().when(gi > 0, el => el.mt(8)).p(4).rounded(12).border(1).border_color(mc ? mc + "66" : t.border).bg(t.raised.slice(0, 7) + "73").shadow_lg().child(head)];
       const cell = collapsed ? railCell : (el) => el;
       const guidance = !collapsed && login ? [v_flex().px(8).pb(6).gap(3).flex_none()
         .child(div().text_size(11).text_color(t.blocked).child("needs a login: run"))
@@ -485,6 +494,14 @@ export default class Spaces extends View {
             .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
       const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
       const first = folded ? -1 : mine.findIndex(r => r.w.active);
+      if (!collapsed) {
+        if (first >= 0) this.activeAt = gi;
+        return [v_flex().id(`machine-card-${m ?? "local"}`).flex_none().when(gi > 0, el => el.mt(8))
+          .p(4).gap(2).rounded(12).border(1).border_color(mc ? mc + "66" : t.border)
+          // Lifted off the sidebar: a faint fill from the theme's raised color, and a soft shadow.
+          .bg(t.raised.slice(0, 7) + "73").shadow_lg()
+          .children(items)];
+      }
       if (first >= 0) this.activeAt = before + 1 + guidance.length + first;
       before += items.length;
       return items;
