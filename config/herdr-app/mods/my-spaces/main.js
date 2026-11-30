@@ -4,12 +4,12 @@
 // switch, right-click for its menu, drag to reorder.
 
 import { View, div, svg, image } from "gpui-kit";
-import { brandFor, logoPath, machineLabel, remoteFor } from "./brands.js";
+import { brandFor, logoPath, machineLabel, remoteFor, setHost } from "./brands.js";
 
 // A remote machine's mark color as #rrggbb (REMOTES in brands.js), or null.
 const remoteTint = (m, t) => { const c = remoteFor(m)?.color; const v = c?.startsWith("#") ? c : t[c]; return /^#[0-9a-f]{6}/i.test(v ?? "") ? v.slice(0, 7) : null; };
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { checking, spaces, machines, panes, agents, setAgentOrder, setWindowTitle, run, openOverlay, closeOverlay, knownAgents, props, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
+import { pickFolder, checking, spaces, machines, panes, agents, setAgentOrder, setWindowTitle, run, openOverlay, closeOverlay, knownAgents, props, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -146,7 +146,7 @@ export default class Spaces extends View {
     this.activeAt = -1; // the active space's place among the list's children (headers and rows), -1 when not drawn
     this.machines = [];
     this.here = "This computer"; // this computer's name in the sidebar (MACHINES in brands.js)
-    exec("hostname", ["-s"]).then((r) => { const n = machineLabel(r.stdout?.trim()); if (n) { this.here = n; cx.notify(); } }).catch(() => {});
+    exec("hostname", ["-s"]).then((r) => { setHost(r.stdout?.trim()); const n = machineLabel(r.stdout?.trim()); if (n) this.here = n; cx.notify(); }).catch(() => {});
     try {
       this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}");
       if (!this.reconnecting || typeof this.reconnecting !== "object" || Array.isArray(this.reconnecting)) this.reconnecting = {};
@@ -411,6 +411,15 @@ export default class Spaces extends View {
     return out.filter(r => this.shown.has(r.w.id));
   }
 
+  // A new project on machine m (null: this computer). Here it asks for the folder first
+  // (cancel makes nothing); another machine has no folder picker, so it starts in its home.
+  newProject(m) {
+    if (m) { run("space.new", { machine: m }); return; }
+    pickFolder({ prompt: "Folder for the new project" })
+      .then((folder) => { if (folder) run("space.new", { machine: "", folder }); })
+      .catch(() => run("space.new", { machine: "" }));
+  }
+
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed) {
     const rows = this.ordered();
@@ -471,13 +480,15 @@ export default class Spaces extends View {
               .tooltip(repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one.")
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
               .child(repair?.busy ? "Connecting…" : "Connect"))))
-          .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
-            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
+          .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).size(20).flex_none().flex().items_center().justify_center().rounded(5)
+            .hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip(`New project on ${m ?? this.here}`)
+            .on_click((_e, cx) => { cx.stop_propagation(); this.newProject(m); })
+            .child(svg("mods/workspace-chrome/plus.svg").size(12))))
           .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
           .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
         .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
-        .on_click(() => run("space.new", { machine: m ?? "" }))
+        .on_click(() => this.newProject(m))
         .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${m ?? this.here}`)
           .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
             .child(svg("mods/workspace-chrome/plus.svg").size(10))))
@@ -537,7 +548,7 @@ export default class Spaces extends View {
     const colors = shared("space.colors") ?? {};
     const color = colors[w.id] ?? "ansi6";
     const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
-    const brand = tree ? null : brandFor(w.name, place(w, panes()));
+    const brand = tree ? null : brandFor(w.name, place(w, panes()), w.machine);
     const mine = tree ? [] : agents().filter((a) => a.space === w.id);
     const tabIds = new Set((w.tabs ?? []).map((c) => c.id));
     const agentPanes = new Set(mine.map((a) => a.pane));
@@ -774,7 +785,7 @@ export default class Spaces extends View {
     if (changed) setShared("space.colors", kept);
     const ps = panes();
     // Each space's brand for other mods (project-home), which can't import brands.js.
-    const info = Object.fromEntries(sp.map((p) => [p.id, brandFor(p.name, place(p, ps))]).filter(([, b]) => b)
+    const info = Object.fromEntries(sp.map((p) => [p.id, brandFor(p.name, place(p, ps), p.machine)]).filter(([, b]) => b)
       .map(([id, b]) => [id, { name: b.name, logo: b.logo ? logoPath(b) : null, color: b.color ?? null }]));
     if (JSON.stringify(info) !== JSON.stringify(shared("brand.info") ?? {})) setShared("brand.info", info);
     // The OS window title names the project, for Omarchy's window switcher: "Archway · Herdr".
@@ -793,7 +804,7 @@ export default class Spaces extends View {
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
         .when(!collapsed, el => el.child("Projects"))
         .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
-          .on_click(() => run("space.new")).child(svg("mods/workspace-chrome/plus.svg").size(14))))
+          .on_click(() => this.newProject(null)).child(svg("mods/workspace-chrome/plus.svg").size(14))))
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
         // A block above (another mod's) growing, or the window resizing, shrinks this list and can push the active space out.
         .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })

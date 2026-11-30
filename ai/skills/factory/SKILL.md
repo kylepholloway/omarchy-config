@@ -15,8 +15,8 @@ F=~/.agents/skills/factory/bin/factory   # or ~/.claude/skills/factory/bin/facto
 $F ls
 ```
 
-What's here: `RULES.md` (every agent's rules), `roster.toml` (specialists), `flows/` (steps per
-kind of work), `models.toml` (how Claude and Codex start), `projects/` (one file per project:
+What's here: `RULES.md` (every agent's rules), `flows/` (one per kind of work: what it's used for,
+its builder model, and its stations, each an agent with its skills), `models.toml` (how Claude and Codex start), `projects/` (one file per project:
 folder per machine, Herdr space, repos, rules, tracker), `templates/plan.toml`. Roles are the
 agents in `~/.claude/agents` (Skillshare links them from omarchy-config `ai/agents/`).
 
@@ -31,9 +31,9 @@ skill's folder is a link into that repo.
 1. Understand the request. Read enough of the project (its rules, the repos involved, the
    tracker if there is one) to plan it well. Ask Kyle only what you can't find out.
 2. `$F new <project> <slug> --title "<title>"`, then fill in its `plan.toml`:
-   - **Lanes:** split by repo and by kind of work. Pick each lane's specialist from
-     `roster.toml` by `good_at`; the specialist's flow sets the steps and its `builds_with`
-     the builder model (override with `builds_with` on the lane when there's a reason; say it).
+   - **Lanes:** split by repo and by kind of work. Pick each lane's `flow` from `flows/` by
+     its `used_for`; the flow sets the stations and its `builds_with` the builder model
+     (override with `builds_with` on the lane when there's a reason; say it).
    - **Contracts:** every interface two lanes share (an API shape, a table, an event). Name its
      owner lane. Dependent lanes list it in `after`.
    - **Order:** `after` on each lane. Contracts first, then what depends on them.
@@ -58,7 +58,7 @@ Every check-in (wake every 10 to 15 minutes while lanes run; use your scheduler 
      `$F launch <work> <lane> --brief <file>`. The brief says exactly what to do, what done
      looks like, the contracts, the head sha and range to review, the verdicts so far (for a
      fix round) and the project's gate commands. The tool adds the rules, the role and the
-     specialist's lens, and refuses a review on the builder's model.
+     flow's builder lens and each station's skills, and refuses a review on the builder's model.
    - **fix round:** a review asked for changes. Brief the builder with every verdict's
      findings; `$F launch <work> <lane> --brief <file>` (it knows it's a fix round and reruns
      the reviews after).

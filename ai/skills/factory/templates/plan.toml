@@ -12,13 +12,13 @@ done = [
 decisions = []            # questions only Kyle can answer, each with a recommendation
 risks = []
 
-# One [[lanes]] per part of the work. `specialist` is a roster.toml entry; `repo` a key in
+# One [[lanes]] per part of the work. `flow` is a flows/<name>.toml (pick by its used_for); `repo` a key in
 # the project file's [repos]. `after` lists contracts or lanes this one waits for.
 [[lanes]]
 id = "main"
 title = "The change"
 repo = "config"
-specialist = "backend-engineer"
+flow = "code"
 after = []
 
 # One [[contracts]] per interface lanes share, fixed (as contracts/<id>.md) before they start.

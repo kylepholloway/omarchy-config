@@ -1,9 +1,14 @@
+# The workflow flow: one kind of work. The dispatcher routes a task's parts to the flow whose
+# `used_for` fits. The build station's model builds; every review runs on the other model.
 name = "workflow"
+used_for = "durable workflows and activities (Temporal), retries, scheduling, long-running jobs"
+builds_with = "claude"
 max_fix_rounds = 3
 
 [[steps]]
 id = "build"
 role = "builder"
+lens = "Workflows: workflow code stays deterministic; any change to running workflow logic is versioned or patched; activities are idempotent with timeouts and retries."
 skills = ["context7-mcp"]
 
 [[steps]]

@@ -2,7 +2,7 @@
 
 Design drafted November 30, 2026; the first pieces are built (see **Built so far** at the end).
 
-Kyle hands a piece of work to one agent, the **dispatcher**. It works out which specialists
+Kyle hands a piece of work to one agent, the **dispatcher**. It works out which flows
 the work needs, in which repos, in what order, and writes that up as a plan he reviews and
 approves. Then a **lead** runs the work: it breaks it into tickets on the project's board and
 drives each part (a **lane**) through the flow that kind of work needs, with builders and
@@ -13,8 +13,8 @@ session that wakes every 15 minutes, writes briefs to files, starts Codex builde
 reviewers in Herdr, reads their verdict files and keeps a state log, with model-neutral roles
 and shared rules.
 
-From Paperclip it keeps one idea: the main agent routes work to the right specialist, and
-the specialist decides the flow. Not the org chart, the heartbeats or the cost.
+From Paperclip it keeps one idea: the main agent routes work to the right kind of
+work, and that decides the flow. Not the org chart, the heartbeats or the cost.
 
 ## How to start a piece of work
 
@@ -42,8 +42,8 @@ Kyle ──► Dispatcher ──► PLAN.md (review, approve) ──► Lead ─
 |---|---|---|
 | **Dispatcher** | A session that only plans and routes. It never builds. | One, always on |
 | **Lead** | Today's Extraction orchestrator, for one piece of work. Owns the lanes, the contracts between them and the final check. Wakes every 10 to 15 minutes. | One per piece of work; several at once |
-| **Lane** | One part of the work in one repo, run through one flow by one specialist | One or more per piece of work |
-| **Specialist** | A role from the roster (ui-engineer, data-engineer, temporal-engineer...) | As many as the roster has |
+| **Lane** | One part of the work in one repo, run through one flow | One or more per piece of work |
+| **Flow** | One kind of work (ui, data, workflow, code, docs...): what it's used for, its builder model, and its stations | As many as you make |
 | **Builder / reviewer** | A visible Herdr agent (Claude Code or Codex) started for one step | Per step |
 
 A small lane is run by its lead directly. A large one gets its own orchestrator session, so
@@ -62,8 +62,7 @@ ai/
 │   ├── dispatch/      how to plan and route; writes PLAN.md
 │   └── lead/          how to run a piece of work: check-ins, launcher, gates, trackers
 │       └── scripts/   launch (any role, any machine), gate checks, tracker adapters
-├── flows/             one recipe per kind of work (below)
-└── roster.yaml        who does what (below)
+├── flows/             one per kind of work: used for, builder model, stations (below)
 ```
 
 Codex doesn't read agent files, so the launcher puts a role's instructions at the top of a
@@ -84,52 +83,39 @@ rules: archway-brain/fleet/OPERATING.md
 never: [deploy, force-push, merge without Kyle]
 ```
 
-## The roster: routing
+## Flows: one per kind of work, and how work is routed
 
-```yaml
-# ai/roster.yaml
-ui-engineer:
-  good_at: client-side UI, components, styling, accessibility
-  builds_with: codex
-  flow: ui
-data-engineer:
-  good_at: schemas, migrations, queries, pipelines, ClickHouse, Kafka
-  builds_with: codex
-  flow: data
-temporal-engineer:
-  good_at: Temporal workflows and activities, retries, determinism
-  builds_with: claude
-  flow: workflow
-docs-writer:
-  good_at: plans, ADRs, runbooks
-  builds_with: claude
-  flow: docs
+A flow is one kind of work, complete. The dispatcher sends each part of a task to the flow
+whose `used_for` fits; the flow's `builds_with` model builds and every review runs on the
+other; each station is an agent from `ai/agents` with the skills from `ai/skills` it should
+use. Edit them on their canvas in the Factory panel (Flows), or by hand:
+
+```toml
+# ai/skills/factory/flows/ui.toml
+name = "ui"
+used_for = "client-side UI: pages, components, styling, state, accessibility"
+builds_with = "codex"
+max_fix_rounds = 3
+
+[[steps]]
+id = "build"
+role = "builder"
+lens = "UI: build only from the spec or mockup the brief links, with design-system tokens..."
+skills = ["context7-mcp"]
+
+[[steps]]
+id = "design"
+role = "design-reviewer"   # screens against the spec or mockup
+review = true
+
+[[steps]]
+id = "qa"
+role = "qa"
+review = true
 ```
 
-The dispatcher matches each part of the request to the specialist whose `good_at` fits, and
-the specialist's `flow` decides the steps. Adding a specialist is adding a file and an entry.
-
-## Flows: steps per kind of work
-
-```yaml
-# ai/flows/ui.yaml
-steps:
-  - build
-  - design-review        # screens against the spec or mockup
-  - qa: { screenshots: before-after }
-  - code-review
-gate_done: [pr-open, checks-green, reviews-approved]
-```
-
-```yaml
-# ai/flows/data.yaml
-steps:
-  - build
-  - data-review          # schema, indexes, query plans
-  - migration-check      # runs forward and back on a copy; no data loss
-  - code-review
-  - security: { when: touches-pii-or-auth }
-```
+Skillshare is the library (install and update agents and skills, the **Skills** panel); flows
+are where they're used; runs are flows at work.
 
 **The cross-model rule** is not written into each flow: every review step is done by the
 other model from the one that built the lane (Codex built, so Claude reviews, and the other
@@ -157,11 +143,11 @@ waits. It is written to be read in a minute: what, who, in what order, what Kyle
 One paragraph in plain words.
 
 ## Lanes
-| Lane | Repo | Specialist | Builds | Reviews | Flow |
+| Lane | Repo | Flow | Builds | Reviews | Steps |
 |---|---|---|---|---|---|
-| Meter events | platform | data-engineer | Codex | Claude | data |
-| Pricing workflow | workflows | temporal-engineer | Claude | Codex | workflow |
-| Usage page | client | ui-engineer | Codex | Claude | ui |
+| Meter events | platform | data | Codex | Claude | build → data → review → security |
+| Pricing workflow | workflows | workflow | Claude | Codex | build → workflow → review |
+| Usage page | client | ui | Codex | Claude | build → design → qa → review |
 
 ## Order
 1. Contract: usage_events schema · Contract: GET /usage API
@@ -197,7 +183,7 @@ Jira stay the record of what shipped.
 
 ```
 ~/.factory/work/archway/2026-11-30-usage-billing/
-├── plan.toml        the dispatcher's plan, machine-readable: lanes, specialists, models, order
+├── plan.toml        the dispatcher's plan, machine-readable: lanes, flows, models, order
 ├── PLAN.md          rendered from plan.toml for Kyle to review and approve
 ├── spec.md          what exactly is built, requirement by requirement
 ├── contracts/       one file per shared interface, fixed before its dependents start
@@ -255,10 +241,10 @@ every machine, so a role means the same thing everywhere.
 ## Build order
 
 1. **Library:** the generic roles in `ai/agents/`, from Archway's five (builder, QA, reviewer,
-   architect, security), plus the first specialists.
+   architect, security), plus the first flows.
 2. **Lead skill:** check-ins, the launcher (Herdr Desktop, any machine, the cross-model check),
    gates, the work folder. Proven on one single-lane piece of work.
-3. **Flows and roster:** ui, data, workflow and docs, with routing.
+3. **Flows:** ui, data, workflow, code and docs, each with what it's used for (routing).
 4. **Trackers:** GitHub (Archway), then Jira (Rockefeller).
 5. **Dispatcher:** the plan, approval, ticket creation, starting leads. Then multi-lane work
    with contracts.
@@ -286,14 +272,14 @@ piece of work. Nothing it uses is moved or changed until then.
 |---|---|---|
 | Roles: builder, reviewer, qa, architect, security, design, data and workflow reviewers | `ai/agents/` | Written; Skillshare links them into Claude Code, OpenCode and Copilot |
 | Shared rules every agent follows | `ai/skills/factory/RULES.md` | Written |
-| Roster and flows (code, ui, data, workflow, docs) | `ai/skills/factory/roster.toml`, `flows/` | Written |
+| Flows (code, ui, data, workflow, docs) | `ai/skills/factory/flows/` | Written |
 | Projects: Archway, omarchy-config | `ai/skills/factory/projects/` | Archway's points at archway-brain's rules |
 | The `factory` tool: new, render, approve, ls, status, worktree, launch, log | `ai/skills/factory/bin/factory` | Smoke-tested end to end (below) |
 | The skill a dispatcher or lead follows | `ai/skills/factory/SKILL.md` | Written |
 | Factory panel, three tabs. **Inbox:** questions (`Needs Kyle:`), blocked lanes, rulings, plans to approve, any agent that needs you. **Agents:** every running agent as a card (its factory step, lane, role and model when it is one); click to go to it. **Runs:** every piece of work, its lanes and steps; **Open plan** opens it rendered, a finished step opens its result rendered, a running one goes to its agent | `config/herdr-app/mods/factory`, the **Factory** button in the top bar | Built (`factory board` feeds it) |
 | Plan view: PLAN.md rendered with Approve and Request changes, which answer the dispatcher's session | `factory review <work>` opens it as a tab | Built |
 | Inbox counter on the Factory button; a notification per new inbox item (desktop notifications on macOS too); **New piece of work** in each project's + menu | `my-tabs`, `my-toast`, `my-spaces` | Built |
-| **Flows** (the orchestrations): the panel's Flows tab lists them; click one for its **canvas**, where each station is an agent from `ai/agents` with its skills from `ai/skills` (Skillshare). Click a station to change its agent, toggle its skills, move or remove it; **+ Add station** picks a new agent; Save writes `flows/<name>.toml`. **Routing** below it sets each specialist's flow and builder model | `mods/factory`, `factory flows`, `flow-save`, `roster-set` | Built |
+| **Flows** (the orchestrations): the panel's Flows tab lists them; click one for its **canvas**, where each station is an agent from `ai/agents` with its skills from `ai/skills` (Skillshare). Its header holds **Used for** (what the dispatcher routes by) and the build station holds the builder model and lens. Click a station to change its agent, toggle its skills, move or remove it; **+ Add station** picks a new agent; Save writes `flows/<name>.toml`. (Specialists and `roster.toml` were folded into flows on November 30, 2026: a flow is one kind of work, complete.) | `mods/factory`, `factory flows`, `flow-save` | Built |
 | **Runs**: click a run for its live canvas: the flows the dispatcher chose, one lane each, contracts first, curved connectors, the live station lit with its agent's logo; its plan from the header. Drawing approach from Agenttrail (sodiumsun/agenttrail, MIT) | `mods/factory/map.js` | Built |
 | Skills per station reach the agent: the launcher lists them in its prompt | `factory launch` | Built |
 | Full size: the panel's expand button opens the Factory as a tab | | Built |

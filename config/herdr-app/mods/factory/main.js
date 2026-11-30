@@ -216,14 +216,6 @@ export default class Factory extends View {
     });
   }
 
-  setSpecialist(cx, name, args) {
-    cx.spawn(async (cx) => {
-      const r = await exec("python3", [TOOL, "roster-set", name, ...args], { timeout: 30000 }).catch(() => null);
-      this.flowNote = r?.code === 0 ? r.stdout.trim() : `Couldn't change ${name}.`;
-      this.loadFlows(cx);
-    });
-  }
-
   small(t, id, label, action, primary = false) {
     return h_flex().id(id).flex_none().h(26).px(10).items_center().rounded(6).cursor_pointer().text_size(11.5)
       .border(1).border_color(primary ? t.accent : t.border).bg(primary ? t.accent : t.background)
@@ -248,28 +240,11 @@ export default class Factory extends View {
           .child(div().text_size(11).text_color(t.foreground).child(st.id))
           .when((st.skills ?? []).length > 0, (el) => el.child(div().text_size(10).text_color(t.dim).child(`+${st.skills.length}`))),
       ])))
-      .child(h_flex().gap(5).flex_wrap()
-        .child(div().text_size(11).text_color(t.dim).child(f.used_by.length ? "Used by" : "No specialist uses it yet"))
-        .children(f.used_by.map((u) => h_flex().gap(4).items_center().px(6).py(1).rounded(6).bg(t.hover)
-          .child(image(`icons/${u.builds_with}.svg`).size(10)).child(div().text_size(10.5).text_color(t.muted).child(u.specialist)))));
-    const flowNames = d.flows.map((f) => f.name);
-    const specialists = v_flex().gap(8).p(14).rounded(12).border(1).border_color(t.border).bg(t.chrome)
-      .child(div().text_size(14).font_semibold().text_color(t.foreground).child("Routing"))
-      .child(div().text_size(11).text_color(t.dim).child("The dispatcher sends each part of a task to the specialist that fits; the specialist's flow is the orchestration it runs, on its builder model, reviewed by the other."))
-      .children(d.specialists.map((sp) => v_flex().gap(5).pt(8).border_t(1).border_color(t.border)
-        .child(h_flex().gap(8).items_center()
-          .child(div().text_size(12.5).font_medium().text_color(t.foreground).child(sp.name))
-          .child(div().flex_1())
-          .children(["claude", "codex"].map((m) => h_flex().id(`sp-${sp.name}-${m}`).gap(4).items_center().px(6).py(2).rounded(6).cursor_pointer()
-            .border(1).border_color(sp.builds_with === m ? t.accent : t.border).opacity(sp.builds_with === m ? 1 : 0.55)
-            .tooltip(`${sp.name} builds with ${m === "claude" ? "Claude" : "Codex"}; reviews go to the other`)
-            .on_click((_e, cx) => { if (sp.builds_with !== m) this.setSpecialist(cx, sp.name, ["--builds-with", m]); })
-            .child(image(`icons/${m}.svg`).size(11)).child(div().text_size(10.5).text_color(t.muted).child(m === "claude" ? "Claude" : "Codex")))))
-        .child(div().text_size(11).text_color(t.dim).child(sp.good_at))
-        .child(h_flex().gap(4).flex_wrap().children(flowNames.map((fname) => h_flex().id(`spf-${sp.name}-${fname}`).px(7).py(2).rounded(6).cursor_pointer()
-          .text_size(10.5).bg(sp.flow === fname ? t.accent + "33" : t.background).text_color(sp.flow === fname ? t.foreground : t.dim)
-          .border(1).border_color(sp.flow === fname ? t.accent : t.border)
-          .on_click((_e, cx) => { if (sp.flow !== fname) this.setSpecialist(cx, sp.name, ["--flow", fname]); }).child(fname))))));
+      .child(h_flex().gap(6).items_start()
+        .child(div().flex_none().text_size(11).text_color(t.dim).child("Used for"))
+        .child(div().flex_1().min_w(0).text_size(11).text_color(f.used_for ? t.muted : t.dim).child(f.used_for || "not set: the dispatcher won't pick it"))
+        .child(h_flex().flex_none().gap(4).items_center().px(6).py(1).rounded(6).bg(t.hover)
+          .child(image(`icons/${f.builds_with}.svg`).size(10)).child(div().text_size(10.5).text_color(t.muted).child(`builds with ${f.builds_with === "claude" ? "Claude" : "Codex"}`))));
     const create = (cx) => {
       const name = this.newFlow.value().trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
       if (!name) return;
@@ -282,13 +257,12 @@ export default class Factory extends View {
     };
     return [
       ...(this.flowNote ? [div().text_size(11.5).text_color(t.muted).child(this.flowNote)] : []),
-      div().text_size(11.5).text_color(t.dim).child("Flows are the orchestrations: each station is an agent with its skills. Click one to edit it on its canvas."),
+      div().text_size(11.5).text_color(t.dim).child("One flow per kind of work. The dispatcher sends each part of a task to the flow whose \"used for\" fits; its build station's model builds and the other model reviews. Click a flow to edit it on its canvas."),
       ...d.flows.map(card),
       h_flex().gap(8).items_center().px(14).py(10).rounded(12).border(1).border_color(t.border)
         .child(h_flex().h(28).flex_1().min_w(0).px(9).items_center().rounded(7).border(1).border_color(t.border).bg(t.background)
           .child(Input.new(this.newFlow).flex_1().min_w(0).h_full().text_size(12).text_color(t.foreground)))
         .child(this.small(t, "new-flow", "New flow", create, true)),
-      specialists,
     ];
   }
 
@@ -297,6 +271,11 @@ export default class Factory extends View {
   initFlow(cx, name) {
     this.flowName = name;
     this.flowData = null;
+    this.usedFor = InputState.new({ placeholder: "What kind of work is this flow for? The dispatcher routes by it." });
+    this.lens = InputState.new({ placeholder: "How the builder should approach this kind of work" });
+    // A change while resetDraft fills them in isn't an edit.
+    this.usedFor.on("change", (_e, cx) => { if (!this.filling) { this.dirty = true; cx.notify(); } });
+    this.lens.on("change", (_e, cx) => { if (!this.filling) { this.dirty = true; cx.notify(); } });
     this.draft = null;
     this.sel = null;
     this.adding = false;
@@ -305,7 +284,12 @@ export default class Factory extends View {
 
   resetDraft() {
     const f = this.flowData.flows.find((x) => x.name === this.flowName);
-    this.draft = f ? { steps: f.steps.map((s) => ({ ...s, skills: [...(s.skills ?? [])] })), max: f.max_fix_rounds } : { steps: [{ id: "build", role: "builder", skills: [] }], max: 3 };
+    this.draft = f ? { steps: f.steps.map((s) => ({ ...s, skills: [...(s.skills ?? [])] })), max: f.max_fix_rounds, builds_with: f.builds_with }
+      : { steps: [{ id: "build", role: "builder", skills: [] }], max: 3, builds_with: "codex" };
+    this.filling = true;
+    this.usedFor?.set_value(f?.used_for ?? "");
+    this.lens?.set_value(f?.lens ?? "");
+    this.filling = false;
     this.dirty = false;
   }
 
@@ -321,8 +305,10 @@ export default class Factory extends View {
 
   saveDraft(cx) {
     cx.spawn(async (cx) => {
-      const steps = this.draft.steps.map(({ id, role, skills }) => ({ id, role, skills }));
-      const r = await exec("python3", [TOOL, "flow-save", this.flowName, JSON.stringify(steps), "--max-fix-rounds", String(this.draft.max)], { timeout: 30000 })
+      const lens = this.lens.value().trim();
+      const steps = this.draft.steps.map(({ id, role, skills }) => ({ id, role, skills, ...(role === "builder" && lens ? { lens } : {}) }));
+      const r = await exec("python3", [TOOL, "flow-save", this.flowName, JSON.stringify(steps), "--max-fix-rounds", String(this.draft.max),
+        "--used-for", this.usedFor.value().trim(), "--builds-with", this.draft.builds_with], { timeout: 30000 })
         .catch((e) => ({ code: 1, stderr: String(e) }));
       this.flowNote = r.code === 0 ? "Saved. Commit it in omarchy-config to share it with your other machines." : (r.stderr || r.stdout || "").replace(/^factory: /, "").trim();
       if (r.code === 0) { this.dirty = false; this.loadFlows(cx); }
@@ -348,7 +334,9 @@ export default class Factory extends View {
       .child(v_flex().gap(tx(6))
         .child(h_flex().gap(tx(6)).items_center()
           .child(div().flex_1().min_w(0).truncate().text_size(tx(9.5)).font_family("monospace").text_color(t.dim).child(s.role.toUpperCase()))
-          .child(div().flex_none().px(tx(5)).rounded(tx(5)).text_size(tx(9.5)).bg(tone + "26").text_color(tone).child(build ? "builds" : "reviews · other model")))
+          .when(build, (el) => el.child(image(`icons/${this.draft.builds_with}.svg`).size(tx(12)).flex_none()))
+          .child(div().flex_none().px(tx(5)).rounded(tx(5)).text_size(tx(9.5)).bg(tone + "26").text_color(tone)
+            .child(build ? `builds · ${this.draft.builds_with === "claude" ? "Claude" : "Codex"}` : `reviews · ${this.draft.builds_with === "claude" ? "Codex" : "Claude"}`)))
         .child(h_flex().gap(tx(8)).items_center()
           .child(svg(`mods/factory/icons/${s.role}.svg`).size(tx(17)).text_color(tone))
           .child(div().flex_1().min_w(0).truncate().text_size(tx(15)).font_semibold().text_color(t.foreground).child(s.id)))
@@ -386,6 +374,15 @@ export default class Factory extends View {
         .child(div().flex_1().text_size(14).font_semibold().text_color(t.foreground).child(s.id))
         .child(div().id("insp-close").px(6).text_color(t.dim).cursor_pointer().on_click((_e, cx) => { this.sel = null; cx.notify(); }).child("×")))
       .child(div().text_size(11).text_color(t.dim).child(build ? "The builder: always first; fix rounds come back here." : "A review: runs on the other model from the builder."))
+      .when(build, (el) => el.child(head("BUILDS WITH"))
+        .child(h_flex().gap(6).children(["claude", "codex"].map((m) => h_flex().id(`bw-${m}`).gap(6).items_center().px(10).py(6).rounded(7).cursor_pointer()
+          .border(1).border_color(f.builds_with === m ? t.accent : t.border).bg(f.builds_with === m ? t.accent + "14" : t.background)
+          .on_click((_e, cx) => { f.builds_with = m; this.dirty = true; cx.notify(); })
+          .child(image(`icons/${m}.svg`).size(13)).child(div().text_size(12).text_color(t.foreground).child(m === "claude" ? "Claude" : "Codex")))))
+        .child(div().text_size(10.5).text_color(t.dim).child("Every review station runs on the other one."))
+        .child(head("LENS"))
+        .child(h_flex().h(30).px(9).items_center().rounded(7).border(1).border_color(t.border).bg(t.background)
+          .child(Input.new(this.lens).flex_1().min_w(0).h_full().text_size(11.5).text_color(t.foreground))))
       .when(!build, (el) => el.child(head("AGENT"))
         .children(d.roles.filter((r) => r.name !== "builder").map((r) => roleRow(r, r.name === s.role, () => { s.role = r.name; this.dirty = true; }))))
       .child(head("SKILLS (FROM SKILLSHARE)"))
@@ -411,17 +408,16 @@ export default class Factory extends View {
   renderFlowTab(t) {
     const d = this.flowData, f = this.draft;
     if (!d || !f) return v_flex().size_full().bg(t.background).p(24).text_color(t.dim).child(this.flowNote ?? "Reading the flow…");
-    const meta = d.flows.find((x) => x.name === this.flowName);
     const geo = flowLayout(f.steps, true);
     return v_flex().id("flow").size_full().min_h(0).bg(t.background).text_color(t.foreground)
       .child(h_flex().h(56).flex_none().px(18).gap(10).items_center().border_b(1).border_color(t.border).bg(t.chrome)
         .child(svg("mods/factory/icons/flows.svg").size(18).text_color(t.accent))
         .child(v_flex().flex_1().min_w(0)
           .child(div().text_size(15).font_semibold().child(`${this.flowName} flow`))
-          .child(h_flex().gap(5).items_center().text_size(11).text_color(t.dim)
-            .child(div().child(meta?.used_by.length ? "Used by" : "No specialist uses it yet"))
-            .children((meta?.used_by ?? []).map((u) => h_flex().gap(4).items_center().px(5).rounded(5).bg(t.hover)
-              .child(image(`icons/${u.builds_with}.svg`).size(10)).child(div().text_color(t.muted).child(u.specialist))))))
+          .child(h_flex().gap(6).items_center().pt(2)
+            .child(div().flex_none().text_size(11).text_color(t.dim).child("Used for"))
+            .child(h_flex().h(24).flex_1().min_w(0).max_w(560).px(8).items_center().rounded(6).border(1).border_color(t.border).bg(t.background)
+              .child(Input.new(this.usedFor).flex_1().min_w(0).h_full().text_size(11.5).text_color(t.foreground)))))
         .child(div().text_size(11).text_color(t.dim).child("Fix rounds before a ruling"))
         .child(this.small(t, "less", "−", () => { f.max = Math.max(1, f.max - 1); this.dirty = true; }))
         .child(div().w(16).text_center().text_size(12.5).child(String(f.max)))

@@ -1,9 +1,14 @@
+# The docs flow: one kind of work. The dispatcher routes a task's parts to the flow whose
+# `used_for` fits. The build station's model builds; every review runs on the other model.
 name = "docs"
+used_for = "plans, specs, decisions, runbooks, READMEs"
+builds_with = "claude"
 max_fix_rounds = 3
 
 [[steps]]
 id = "build"
 role = "builder"
+lens = "Docs: plain American English, short sentences, every claim true at the base branch and every link resolving."
 
 [[steps]]
 id = "review"

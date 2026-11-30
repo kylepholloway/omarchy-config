@@ -1,9 +1,14 @@
+# The ui flow: one kind of work. The dispatcher routes a task's parts to the flow whose
+# `used_for` fits. The build station's model builds; every review runs on the other model.
 name = "ui"
+used_for = "client-side UI: pages, components, styling, state, accessibility"
+builds_with = "codex"
 max_fix_rounds = 3
 
 [[steps]]
 id = "build"
 role = "builder"
+lens = "UI: build only from the spec or mockup the brief links, with the design system's components and tokens, never hardcoded values. Cover empty, loading, error and long-content states, keyboard use and focus."
 skills = ["context7-mcp"]
 
 [[steps]]

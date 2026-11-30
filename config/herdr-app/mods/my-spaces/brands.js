@@ -13,8 +13,9 @@ export const BRANDS = [
   { name: "SoCo", logo: "soco.png", color: "#CC3333", folder: "Work/SoCo", match: ["soco"] },
   { name: "Personal", logo: "personal.png", color: "#FF6A00", folder: "Work/Personal", match: ["ai-rag-portfolio", "portfolio", "kph"] },
   // The all-purpose home space (system setup, Omarchy, sessions like this one). Last, so
-  // Personal's omarchy-config repo still matches Personal by its folder first.
-  { name: "Omarchy", also: ["~"], logo: "omarchy.png", color: "#9ECE6A", folder: null, match: ["omarchy"] },
+  // Personal's omarchy-config repo still matches Personal by its folder first. A space at
+  // home ("~") takes this computer's brand (MACHINES below), so on the Mac it's Mac, not this.
+  { name: "Omarchy", logo: "omarchy.png", color: "#9ECE6A", folder: null, match: ["omarchy"] },
   // The Mac's home-folder space, its counterpart to Omarchy there. No match words ("mac" is
   // in too many names): the space is named "Mac".
   { name: "Mac", logo: "mac.png", color: "#A2AAAD", folder: null, match: [] },
@@ -33,10 +34,15 @@ export const machineLabel = (host) => MACHINES[(host ?? "").toLowerCase()] ?? nu
 
 const DIR = "mods/my-spaces/brands/";
 
-// The brand for a space name and (optionally) a live folder, or null.
-export function brandFor(name, folder) {
+// This computer's short hostname, once the sidebar has asked (setHost).
+let HOST = null;
+export const setHost = (host) => { HOST = (host ?? "").toLowerCase() || null; };
+
+// The brand for a space name, (optionally) a live folder and its machine (null: this computer), or null.
+export function brandFor(name, folder, machine = null) {
   const n = (name ?? "").toLowerCase();
   const f = (folder ?? "").toLowerCase();
+  if (n === "~") return machine ? null : BRANDS.find((b) => b.name === MACHINES[HOST]) ?? null;
   for (const b of BRANDS) {
     if (n === b.name.toLowerCase() || (b.also ?? []).includes(n)) return b;
     if (b.match.some((m) => n.includes(m))) return b;
