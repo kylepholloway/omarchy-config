@@ -55,3 +55,8 @@ place it in the Brands layout by itself (our sidebar and tab bar are custom), so
 Files/Changes `panel` stack, per its recipe. Its own "skillshare" toggle isn't used:
 `my-tabs` draws a **Skills** button in the Files/Changes style (`skills.svg`, Lucide's
 book-open) that runs `layout.toggle` on `skillshare-panel`, so Skillshare's updates can't undo it.
+
+The panel's own header is renamed too ("Skills", same book icon) by
+`scripts/skillshare-brand.py`, which patches the installed `main.js`. A Skillshare update puts
+the original back; `herdr-sync.sh pull` reapplies it, or run the script by itself. If
+Skillshare changes that header, the script says so and leaves it alone.

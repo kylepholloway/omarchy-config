@@ -37,6 +37,7 @@ skills_pull() {
   fi
   skillshare sync </dev/null | tail -2
   [[ -d $LIVE/mods/skillshare ]] || skillshare plugin add "$PANEL" --target herdr-app -g --no-place </dev/null | tail -1
+  python3 "$REPO/scripts/skillshare-brand.py"
 }
 
 case "${1:-}" in
