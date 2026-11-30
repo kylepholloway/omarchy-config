@@ -286,6 +286,8 @@ piece of work. Nothing it uses is moved or changed until then.
 | Seven flows: code, ui, data, workflow, docs, **bugfix** (reproduce with a failing test, fix the cause), **spike** (research to FINDINGS.md, reviewed by the architect) | `flows/` | Built |
 | Nine roles, adding the **debugger** (after two failed fix rounds, the other model finds the root cause before anyone patches a third time; `FINDINGS:`) | `ai/agents/` | Built |
 | House skills: **house-style** (American English, plain words, dates) on every builder and docs station; **fleet-briefs** (how a lead writes each kind of brief) | `ai/skills/` | Built |
+| Universal engineering skills on the stations that need them: **engineering-standards** (builders, reviewers, architect, design and data review), **testing-discipline** (builders, QA, workflow review), **security-practice** (security, data review) | `ai/skills/`, `flows/` | Built |
+| **Dispatch and lead.** Dispatch is Kyle's desk on the laptop (plans, Plan view, approval, then `factory lead` starts the lead; triage: status, Inbox, answers). The lead runs the fleet (check-ins, launches, fix rounds, PRs) and asks Kyle only with `factory ask`; Dispatch replies with `factory answer`, which reaches the lead's session. The FLEET tag moves to the lead | skills `dispatch`, `lead`; `factory lead`, `ask`, `answer` | Built (the lead starts here until remote launch lands, then on the homelab) |
 | Full size: the panel's expand button opens the Factory as a tab | | Built |
 | Trackers, the dispatcher's ticket creation, home server | | Not yet |
 

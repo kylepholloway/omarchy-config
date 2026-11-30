@@ -17,9 +17,26 @@ shared folder Codex and others read), `~/.config/opencode/skills`, `~/.gemini/sk
 every tool sees it. Folders already in those places that aren't from here are left alone
 (the Claude app's own `synced` skills, Catenary's two in OpenCode).
 
-Today: `context7-mcp`, `find-skills`, `skillshare` (Skillshare's own, so agents can run it) and
-`factory` (the software factory, [factory.md](factory.md)), `house-style` (Kyle's writing rules) and
-`fleet-briefs` (how a fleet lead writes briefs). Agents: the factory's nine roles.
+**What belongs here:** only what's actually shared across projects. A project's own knowledge
+(its `CLAUDE.md` or `AGENTS.md`, docs, decisions, any skills it keeps in its own `.claude/skills`)
+stays in its repository, and agents read it when they work there. Kyle's engineering approach is
+universal, so it lives here; facts about a project (repos, gates, tracker) live in its factory
+project file. (Kyle, November 30, 2026.)
+
+| Skill | What it is |
+|---|---|
+| `engineering-standards` | Structure, file size, one owner per concern, design system first, data shapes, API conventions, comment control, the code-health ("AI slop") checklist |
+| `testing-discipline` | Tests that can fail: one per state-machine cell, discriminating fixtures, real sequences, real browsers for reachability, real-flow checks, honest measurements |
+| `security-practice` | Secrets, authorization on every path, tenant isolation with a test, escaping, tokens, audit rows, least privilege, logging, dependencies |
+| `house-style` | Kyle's writing rules: American English, plain words, dates |
+| `dispatch` | Kyle's desk on the laptop: plan fleets, approve, start leads, triage |
+| `lead` | Run one approved fleet to done, usually on the homelab |
+| `fleet-briefs` | How a lead writes each kind of brief |
+| `factory` | The factory's toolbox: the command, flows, projects, rules |
+| `context7-mcp`, `find-skills`, `skillshare` | Library docs lookup, finding skills, Skillshare itself |
+
+The engineering skills are drawn from Archway's `CODE_QUALITY.md` and `TESTING.md`, with the
+Archway-specific parts left there. Agents: the factory's nine roles.
 Agents need their own sync: `skillshare sync agents` (`herdr-sync.sh pull` runs both).
 
 ## Every day
