@@ -176,9 +176,11 @@ flowchart LR
 Reply "approve" (or with changes) in the dispatcher's pane.
 ````
 
-Kyle replies "approve" (or with changes), and the dispatcher sets the status, creates the
-tickets on the board and starts the lead. Later, a Herdr mod can show the plan rendered with
-Approve and Change buttons; the file stays the record either way.
+`factory review` opens it as a **Plan** tab in the project's Herdr space: the plan rendered,
+with **Approve** and **Request changes** at the bottom. Both send a message to the dispatcher's
+own session, which then approves (creating the lanes and tickets) or revises and reopens it.
+The file stays the record either way. The order is written as plain numbered stages rather
+than a diagram, since Herdr renders markdown but not mermaid.
 
 ## The work folder: state
 
@@ -282,7 +284,8 @@ piece of work. Nothing it uses is moved or changed until then.
 | The `factory` tool: new, render, approve, ls, status, worktree, launch, log | `ai/skills/factory/bin/factory` | Smoke-tested end to end (below) |
 | The skill a dispatcher or lead follows | `ai/skills/factory/SKILL.md` | Written |
 | Factory panel: every piece of work, its lanes and steps; click a running step for its agent, a title for its PLAN.md | `config/herdr-app/mods/factory`, the **Factory** button in the top bar | Built (`factory board` feeds it) |
-| Trackers, the dispatcher's ticket creation, plan review with Approve, home server | | Not yet |
+| Plan view: PLAN.md rendered with Approve and Request changes, which answer the dispatcher's session | `factory review <work>` opens it as a tab | Built |
+| Trackers, the dispatcher's ticket creation, home server | | Not yet |
 
 **Smoke test, November 30, 2026:** a one-lane docs change in a throwaway repo. Planned,
 rendered to `PLAN.md`, approved, given a worktree; the launcher refused a Claude review of a

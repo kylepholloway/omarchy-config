@@ -33,10 +33,11 @@ agents in `~/.claude/agents` (Skillshare links them from omarchy-config `ai/agen
    - **Order:** `after` on each lane. Contracts first, then what depends on them.
    - **Done means:** checkable statements. **Kyle decides:** only real choices, each with your
      recommendation. **Risks:** what could go wrong and how you'd notice.
-3. `$F render <work>`, then open `PLAN.md` for Kyle beside your pane (Herdr Files, or
-   `herdr-app do pane.split '{"direction":"right","argv":["less","<path>"]}'`) and tell him
-   in two lines what it is. Wait for "approve" or changes; revise and re-render on changes.
-4. On approval: `$F approve <work>`. Create the tickets if the project has a tracker (an epic
+3. `$F review <work>`: it renders `PLAN.md` and opens it for Kyle as a **Plan** tab in the
+   project's Herdr space, with **Approve** and **Request changes**. Both buttons answer this
+   session (it records your terminal), so tell Kyle in one line that the plan is up, then wait.
+   A change request arrives as a message here: revise `plan.toml`, run `$F review` again.
+4. On approval ("Kyle approved the plan for ..."): `$F approve <work>`. Create the tickets if the project has a tracker (an epic
    or parent issue, one ticket per lane; link them in `log.md`), then hand the work to a lead:
    either take it on yourself in a fresh session, or start one in the project's Herdr space
    with the prompt "You are the lead for factory work <project>/<id>. Use the factory skill."

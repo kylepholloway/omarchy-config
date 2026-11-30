@@ -4,7 +4,8 @@
 The lead (a Claude session) decides; this tool does the bookkeeping and the launching:
 
   factory new <project> <slug> [--title T]     start a piece of work (a plan.toml to fill in)
-  factory render <work>                        write PLAN.md from plan.toml, for Kyle to review
+  factory render <work>                        write PLAN.md from plan.toml
+  factory review <work>                        render it and open the Plan view for Kyle (Approve / Request changes)
   factory approve <work>                       Kyle approved: make the lanes from the plan
   factory ls                                   every piece of work, every project
   factory status <work>                        read results, update state, show each lane
@@ -318,16 +319,36 @@ def cmd_new(a):
     print(w)
 
 
+def stages(plan):
+    """Contracts and lanes in dependency order: each stage only waits on earlier ones."""
+    names = {c["id"]: f"Contract: {c['title']}" for c in plan.get("contracts", [])}
+    names.update({l["id"]: l["title"] for l in plan.get("lanes", [])})
+    deps = {c["id"]: set() for c in plan.get("contracts", [])}
+    deps.update({l["id"]: set(l.get("after", [])) for l in plan.get("lanes", [])})
+    unknown = {d for ds in deps.values() for d in ds} - set(deps)
+    if unknown:
+        die(f"plan.toml: `after` names {', '.join(sorted(unknown))}, which aren't lanes or contracts")
+    done, out = set(), []
+    while len(done) < len(deps):
+        ready = [k for k, ds in deps.items() if k not in done and ds <= done]
+        if not ready:
+            die("plan.toml: the lanes' `after` lists go in a circle")
+        out.append([names[k] + (f" (after {', '.join(names[d] for d in sorted(deps[k]))})" if deps[k] else "") for k in ready])
+        done |= set(ready)
+    return out
+
+
 def cmd_render(a):
     w = find_work(a.work)
     plan = load_toml(w / "plan.toml")
     st = work_state(w)
     ros = roster()
-    lines = [f"# {plan['title']}", "", "| | |", "|---|---|",
-             f"| **Status** | {'Approved' if st['status'] != 'planning' else 'Waiting for Kyle'} |",
+    n = len(plan.get("lanes", []))
+    lines = [f"# {plan['title']}", "",
+             f"| **Status** | {'Approved' if st['status'] != 'planning' else 'Waiting for Kyle'} |", "|---|---|",
              f"| **Project** | {project(st['project'])['name']} |",
              f"| **Asked** | {plan.get('asked', '').strip()} |",
-             f"| **Size** | {plan.get('size', '')} · {len(plan.get('lanes', []))} lane(s) |", "",
+             f"| **Size** | {plan.get('size', '')} · {n} lane{'' if n == 1 else 's'} |", "",
              "## What gets built", "", plan.get("summary", "").strip(), "",
              "## Lanes", "", "| Lane | Repo | Specialist | Builds | Reviews | Steps |", "|---|---|---|---|---|---|"]
     for ln in plan.get("lanes", []):
@@ -336,14 +357,10 @@ def cmd_render(a):
         fl = flow(ln.get("flow", spec["flow"]))
         steps = " → ".join(s["id"] for s in fl["steps"])
         lines.append(f"| {ln['title']} | {ln['repo']} | {ln['specialist']} | {builder.capitalize()} | {OTHER[builder].capitalize()} | {steps} |")
-    lines += ["", "## Order", "", "```mermaid", "flowchart LR"]
-    for c in plan.get("contracts", []):
-        lines.append(f"  {c['id']}[\"Contract: {c['title']}\"]")
-    for ln in plan.get("lanes", []):
-        lines.append(f"  {ln['id']}[\"{ln['title']}\"]")
-        for dep in ln.get("after", []):
-            lines.append(f"  {dep} --> {ln['id']}")
-    lines += ["```", ""]
+    lines += ["", "## Order", ""]
+    for i, stage in enumerate(stages(plan), 1):
+        lines.append(f"{i}. " + " · ".join(stage))
+    lines.append("")
     if plan.get("contracts"):
         lines += ["## Contracts (fixed before their lanes start)", ""]
         lines += [f"- **{c['title']}**, owned by {c.get('owner', '?')}: {c.get('what', '')}" for c in plan["contracts"]]
@@ -355,6 +372,9 @@ def cmd_render(a):
         lines += ["## Risks", ""] + [f"- {r}" for r in plan["risks"]] + [""]
     lines += ["## Approve", "", "Reply **approve** (or with changes) in the dispatcher's pane.", ""]
     (w / "PLAN.md").write_text("\n".join(lines))
+    if os.environ.get("HC_TERMINAL_ID") and st["status"] == "planning":
+        st["dispatcher"] = os.environ["HC_TERMINAL_ID"]  # the Plan view's buttons answer this session
+        write_json(w / "state.json", st)
     print(w / "PLAN.md")
 
 
@@ -543,6 +563,19 @@ def cmd_launch(a):
         clear_gates(terminal)
 
 
+def cmd_review(a):
+    """Render the plan and open it for Kyle as a Plan view tab, with Approve and Request changes."""
+    w = find_work(a.work)
+    cmd_render(argparse.Namespace(work=str(w.relative_to(WORK))))
+    st = work_state(w)
+    p = project(st["project"])
+    r = herdr("tab.new", {"space": space_id(p["space"]), "name": "Plan", "mod": "factory", "focus": True,
+                          "props": {"plan": str(w / "PLAN.md"), "work": f"{w.parent.name}/{w.name}",
+                                    "dispatcher": st.get("dispatcher"), "tool": str(Path(__file__).resolve())}})
+    log(w, "plan sent to Kyle for review")
+    print(f"Plan view open ({r.get('tab', '')}); the buttons answer {st.get('dispatcher') or 'nobody: approve with factory approve'}")
+
+
 def cmd_board(_a):
     """Every piece of work as one JSON document, for the Herdr Factory panel."""
     works = []
@@ -586,6 +619,7 @@ def main():
     s.add_argument("--step"); s.add_argument("--cwd"); s.add_argument("--model", choices=list(OTHER))
     s.add_argument("--force", action="store_true"); s.add_argument("--no-wait", action="store_true"); s.set_defaults(f=cmd_launch)
     s = sub.add_parser("board"); s.set_defaults(f=cmd_board)
+    s = sub.add_parser("review"); s.add_argument("work"); s.set_defaults(f=cmd_review)
     s = sub.add_parser("log"); s.add_argument("work"); s.add_argument("text", nargs="+"); s.set_defaults(f=cmd_log)
     a = ap.parse_args()
     WORK.mkdir(parents=True, exist_ok=True)

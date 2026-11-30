@@ -2,17 +2,23 @@
 // steps with their state and model. It reads `factory board` (the factory skill's tool), so it
 // shows exactly what the lead sees. Click a running step to go to its agent; click a work's
 // title to open its PLAN.md beside the focused pane.
+//
+// Opened with props.plan (`factory review <work>` does this), it is the Plan view instead: the
+// dispatcher's PLAN.md rendered, with Approve and Request changes. Both answer the dispatcher's
+// own session (props.dispatcher, its Herdr terminal) with `hc send`, so it carries on from there.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { theme, run, exec, appHome, layout } from "herdr";
+import { v_flex, h_flex, TextView, InputState, Input } from "gpui-base";
+import { theme, run, exec, appHome, layout, props } from "herdr";
 
 const HOME = appHome().replace(/\/\.config\/herdr-app\/?$/, "");
 const TOOL = `${HOME}/.agents/skills/factory/bin/factory`;
+const HC = `${HOME}/.local/bin/hc`; // the app's PATH may not have ~/.local/bin
 const MARK = { waiting: "·", running: "▶", approved: "✓", changes: "✗", blocked: "!", skipped: "–" };
 
 export default class Factory extends View {
   init(_props, cx) {
+    if (props()?.plan) return this.initPlan(cx);
     this.data = null;
     this.error = null;
     this.load(cx);
@@ -80,8 +86,72 @@ export default class Factory extends View {
       .children(w.lanes.map((l) => this.lane(t, w, l)));
   }
 
+  // ---------------------------------------------------------------- the Plan view
+
+  initPlan(cx) {
+    this.plan = props().plan;
+    this.body = null;
+    this.sent = null;
+    this.changes = InputState.new({ placeholder: "What should change? (Enter sends it to the dispatcher)" });
+    this.changes.on("submit", (_e, cx) => this.answer(cx, "changes"));
+    this.readPlan(cx);
+    cx.timer.every(5000, (cx) => this.readPlan(cx)); // the dispatcher re-renders after changes
+  }
+
+  readPlan(cx) {
+    cx.spawn(async (cx) => {
+      const r = await exec("cat", [this.plan], { timeout: 10000 }).catch(() => null);
+      const text = r?.code === 0 ? r.stdout : `Couldn't read ${this.plan}.`;
+      if (text !== this.body) { this.body = text; cx.notify(); }
+    });
+  }
+
+  answer(cx, kind) {
+    const { work, dispatcher, tool } = props();
+    const note = this.changes.value().trim();
+    if (kind === "changes" && !note) return;
+    const text = kind === "approve"
+      ? `Kyle approved the plan for ${work} in the Plan view. Run factory approve ${work} and carry on as the dispatcher.`
+      : `Kyle asks for changes to the plan for ${work} (from the Plan view): ${note}. Revise plan.toml, then run factory review ${work} again.`;
+    cx.spawn(async (cx) => {
+      let r;
+      if (dispatcher) r = await exec(HC, ["send", dispatcher, text], { timeout: 20000 }).catch((e) => ({ code: 1, stderr: String(e) }));
+      else if (kind === "approve") r = await exec("python3", [tool || TOOL, "approve", work], { timeout: 60000 }).catch((e) => ({ code: 1, stderr: String(e) }));
+      else r = { code: 1, stderr: "no dispatcher session to send changes to" };
+      this.sent = r.code === 0
+        ? (kind === "approve" ? (dispatcher ? "Approved. The dispatcher is taking it from here." : "Approved.") : "Sent. The plan will update here when the dispatcher revises it.")
+        : `Couldn't send: ${(r.stderr || r.stdout || "").trim().slice(0, 160)}`;
+      if (r.code === 0 && kind === "changes") this.changes.set_value("");
+      cx.notify();
+    });
+  }
+
+  renderPlan(t) {
+    const waiting = /\| \*\*Status\*\* \| Waiting for Kyle/.test(this.body ?? "");
+    const button = (id, label, primary, action) => h_flex().id(id).h(32).px(14).items_center().rounded(7).flex_none()
+      .text_size(12.5).font_medium().cursor_pointer()
+      .bg(primary ? t.accent : t.chrome).text_color(primary ? t.background : t.foreground)
+      .border(1).border_color(primary ? t.accent : t.border)
+      .hover((s) => s.opacity(0.85)).on_click((_e, cx) => action(cx)).child(label);
+    return v_flex().id("plan").size_full().min_h(0).bg(t.background).text_color(t.foreground)
+      .child(v_flex().id("plan-body").flex_1().min_h(0).overflow_y_scrollbar()
+        .child(v_flex().w_full().max_w(860).mx_auto().px(32).py(26)
+          .child(this.body === null ? div().text_color(t.dim).child("Reading the plan…") : TextView.markdown("plan-md", this.body).selectable(true))))
+      .child(v_flex().flex_none().gap(8).px(20).py(12).border_t(1).border_color(t.border).bg(t.chrome)
+        .when(Boolean(this.sent), (el) => el.child(div().text_size(12).text_color(this.sent?.startsWith("Couldn't") ? t.ansi1 : t.ansi2).child(this.sent)))
+        .when(!waiting && !this.sent, (el) => el.child(div().text_size(12).text_color(t.dim).child("This plan is already approved.")))
+        .when(waiting, (el) => el.child(h_flex().gap(8).items_center()
+          .child(h_flex().h(32).flex_1().min_w(0).px(10).items_center().rounded(7).border(1).border_color(t.border).bg(t.background)
+            .child(Input.new(this.changes).flex_1().min_w(0).h_full().text_size(12.5).text_color(t.foreground)))
+          .child(button("plan-changes", "Request changes", false, (cx) => this.answer(cx, "changes")))
+          .child(button("plan-approve", "Approve", true, (cx) => this.answer(cx, "approve"))))));
+  }
+
+  // ---------------------------------------------------------------- the board
+
   render() {
     const t = theme();
+    if (this.plan) return this.renderPlan(t);
     const works = this.data?.works ?? [];
     return v_flex().id("factory").size_full().min_h(0).rounded(10).overflow_hidden()
       .bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(12.5)
