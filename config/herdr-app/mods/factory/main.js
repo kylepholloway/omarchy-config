@@ -140,9 +140,6 @@ export default class Factory extends View {
       .border(1).border_color(color + (planning ? "cc" : "55")).bg(color + "0a")
       .hover((st) => st.bg(color + "16").border_color(color + "aa")).on_click(open)
       .tooltip(`${w.path}\nClick to open its plan`)
-      // The line's progress: one segment per station, across every lane.
-      .child(h_flex().h(4).gap(2).px(1).children((steps.length ? steps : [{ status: planning ? "planning" : "waiting" }]).map((s, i) =>
-        div().id(`seg-${w.id}-${i}`).flex_1().h_full().bg(s.status === "planning" ? color + "55" : s.status === "waiting" ? t.border : this.tone(t, s.status)))))
       .child(v_flex().gap(12).px(14).pt(12).pb(14)
         .child(h_flex().gap(10).items_center()
           .child(logo)
