@@ -6,6 +6,7 @@ rules = "CLAUDE.md"
 
 [folder]                      # per machine (hostname -s); add omarchy and ai when they have the repos
 kyle = "~/Documents/Work/holloway-network"
+ai = "~/work/holloway-network"     # the homelab (vm-ai)
 
 [repos.holloway-network]
 path = "holloway-network"
