@@ -282,6 +282,10 @@ piece of work. Nothing it uses is moved or changed until then.
 | **Flows** (the orchestrations): the panel's Flows tab lists them; click one for its **canvas**, where each station is an agent from `ai/agents` with its skills from `ai/skills` (Skillshare). Its header holds **Used for** (what the dispatcher routes by) and the build station holds the builder model and lens. Click a station to change its agent, toggle its skills, move or remove it; **+ Add station** picks a new agent; Save writes `flows/<name>.toml`. (Specialists and `roster.toml` were folded into flows on November 30, 2026: a flow is one kind of work, complete.) | `mods/factory`, `factory flows`, `flow-save` | Built |
 | **Runs**: click a run for its live canvas: the flows the dispatcher chose, one lane each, contracts first, curved connectors, the live station lit with its agent's logo; its plan from the header. Drawing approach from Agenttrail (sodiumsun/agenttrail, MIT) | `mods/factory/map.js` | Built |
 | Skills per station reach the agent: the launcher lists them in its prompt | `factory launch` | Built |
+| **Sizes:** each station has a `min_size` (small, standard, high) and each lane a size from the plan, so one flow scales from a quick fix (build, review) to risky work (QA, architect, security too). The Archway fleet's review tiers, generalized | `flows/*.toml`, `RULES.md` ("size follows risk") | Built |
+| Seven flows: code, ui, data, workflow, docs, **bugfix** (reproduce with a failing test, fix the cause), **spike** (research to FINDINGS.md, reviewed by the architect) | `flows/` | Built |
+| Nine roles, adding the **debugger** (after two failed fix rounds, the other model finds the root cause before anyone patches a third time; `FINDINGS:`) | `ai/agents/` | Built |
+| House skills: **house-style** (American English, plain words, dates) on every builder and docs station; **fleet-briefs** (how a lead writes each kind of brief) | `ai/skills/` | Built |
 | Full size: the panel's expand button opens the Factory as a tab | | Built |
 | Trackers, the dispatcher's ticket creation, home server | | Not yet |
 

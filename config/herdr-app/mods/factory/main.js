@@ -130,7 +130,7 @@ export default class Factory extends View {
 
   line(t, w, l, color) {
     const stuck = l.steps.some((s) => s.status === "blocked") || /limit|ruling/.test(l.next);
-    const done = l.steps.every((s) => s.status === "approved");
+    const done = l.steps.every((s) => s.status === "approved" || s.status === "skipped");
     const spec = l.flow ? `${l.flow} flow` : null;
     return v_flex().gap(8)
       .child(h_flex().gap(7).items_center()
@@ -149,7 +149,7 @@ export default class Factory extends View {
     const openPlan = () => openDoc(w.plan, "Plan", { work: ref, dispatcher: w.dispatcher });
     const brand = Object.values(shared("brand.info") ?? {}).find((b) => b.name === w.project_name) ?? {};
     const color = /^#[0-9a-f]{6}$/i.test(brand.color ?? "") ? brand.color : t.accent.slice(0, 7);
-    const steps = w.lanes.filter((l) => !l.planned).flatMap((l) => l.steps);
+    const steps = w.lanes.filter((l) => !l.planned).flatMap((l) => l.steps).filter((s) => s.status !== "skipped");
     const approved = steps.filter((s) => s.status === "approved").length;
     const running = steps.filter((s) => s.status === "running").length;
     const planning = w.status === "planning";
@@ -189,7 +189,7 @@ export default class Factory extends View {
     const w = (this.data?.works ?? []).find((x) => `${x.project}/${x.id}` === this.mapRef);
     if (!w) return v_flex().size_full().bg(t.background).p(24).text_color(t.dim).child(this.data ? `No run ${this.mapRef}.` : "Reading…");
     const { brand, color } = this.brandOf(t, w);
-    const steps = w.lanes.filter((l) => !l.planned).flatMap((l) => l.steps);
+    const steps = w.lanes.filter((l) => !l.planned).flatMap((l) => l.steps).filter((s) => s.status !== "skipped");
     const approved = steps.filter((s) => s.status === "approved").length;
     const ref = this.mapRef;
     return v_flex().id("map").size_full().min_h(0).bg(t.background).text_color(t.foreground)
@@ -306,7 +306,7 @@ export default class Factory extends View {
   saveDraft(cx) {
     cx.spawn(async (cx) => {
       const lens = this.lens.value().trim();
-      const steps = this.draft.steps.map(({ id, role, skills }) => ({ id, role, skills, ...(role === "builder" && lens ? { lens } : {}) }));
+      const steps = this.draft.steps.map(({ id, role, skills, min_size }) => ({ id, role, skills, min_size, ...(role === "builder" && lens ? { lens } : {}) }));
       const r = await exec("python3", [TOOL, "flow-save", this.flowName, JSON.stringify(steps), "--max-fix-rounds", String(this.draft.max),
         "--used-for", this.usedFor.value().trim(), "--builds-with", this.draft.builds_with], { timeout: 30000 })
         .catch((e) => ({ code: 1, stderr: String(e) }));
@@ -340,6 +340,8 @@ export default class Factory extends View {
         .child(h_flex().gap(tx(8)).items_center()
           .child(svg(`mods/factory/icons/${s.role}.svg`).size(tx(17)).text_color(tone))
           .child(div().flex_1().min_w(0).truncate().text_size(tx(15)).font_semibold().text_color(t.foreground).child(s.id)))
+        .when(!build && (s.min_size ?? "small") !== "small", (el) => el.child(div().text_size(tx(10)).text_color(t.ansi3)
+          .child(s.min_size === "high" ? "high-risk lanes only" : "standard and high lanes")))
         .child(h_flex().gap(tx(4)).flex_wrap().children((s.skills ?? []).length
           ? s.skills.map((k) => div().px(tx(6)).py(tx(1)).rounded(tx(5)).text_size(tx(10)).bg(t.hover).text_color(t.muted).child(k))
           : [div().text_size(tx(10)).text_color(t.dim).child("no extra skills")])));
@@ -383,6 +385,14 @@ export default class Factory extends View {
         .child(head("LENS"))
         .child(h_flex().h(30).px(9).items_center().rounded(7).border(1).border_color(t.border).bg(t.background)
           .child(Input.new(this.lens).flex_1().min_w(0).h_full().text_size(11.5).text_color(t.foreground))))
+      .when(!build, (el) => el.child(head("RUNS FOR"))
+        .child(h_flex().gap(6).children([["small", "every lane"], ["standard", "standard +"], ["high", "high only"]].map(([v2, text]) => {
+          const on = (s.min_size ?? "small") === v2;
+          return h_flex().id(`size-${v2}`).px(9).py(5).rounded(7).cursor_pointer().text_size(11.5)
+            .border(1).border_color(on ? t.accent : t.border).bg(on ? t.accent + "14" : t.background).text_color(t.foreground)
+            .on_click((_e, cx) => { s.min_size = v2; this.dirty = true; cx.notify(); }).child(text);
+        })))
+        .child(div().text_size(10.5).text_color(t.dim).child("A lane's size comes from the plan: small, standard or high risk.")))
       .when(!build, (el) => el.child(head("AGENT"))
         .children(d.roles.filter((r) => r.name !== "builder").map((r) => roleRow(r, r.name === s.role, () => { s.role = r.name; this.dirty = true; }))))
       .child(head("SKILLS (FROM SKILLSHARE)"))

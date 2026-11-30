@@ -1,5 +1,7 @@
 # The docs flow: one kind of work. The dispatcher routes a task's parts to the flow whose
 # `used_for` fits. The build station's model builds; every review runs on the other model.
+# min_size: a station runs only for lanes at least that big (small, standard, high), so one
+# flow scales from a quick fix to a risky change (the Archway fleet's review tiers).
 name = "docs"
 used_for = "plans, specs, decisions, runbooks, READMEs"
 builds_with = "claude"
@@ -9,6 +11,7 @@ max_fix_rounds = 3
 id = "build"
 role = "builder"
 lens = "Docs: plain American English, short sentences, every claim true at the base branch and every link resolving."
+skills = ["house-style"]
 
 [[steps]]
 id = "review"

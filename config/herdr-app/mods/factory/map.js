@@ -43,7 +43,7 @@ export function mapLayout(w) {
   for (const { l, row } of laneRows) {
     l.steps.forEach((s, j) => {
       nodes.push({ kind: "station", id: `s:${l.id}:${j}`, x: PAD + (l._start + j) * (CW + GX), y: PAD + HEAD + row * (CH + GY), s, l, j });
-      if (j) edges.push({ from: `s:${l.id}:${j - 1}`, to: `s:${l.id}:${j}`, kind: l.steps[j - 1].status === "approved" ? "lit" : "line" });
+      if (j) edges.push({ from: `s:${l.id}:${j - 1}`, to: `s:${l.id}:${j}`, kind: ["approved", "skipped"].includes(l.steps[j - 1].status) ? "lit" : "line" });
     });
     for (const d of l.after ?? []) {
       if (w.contracts.some((c) => c.id === d)) edges.push({ from: `c:${d}`, to: `s:${l.id}:0`, kind: "contract" });
@@ -128,7 +128,13 @@ function nodeEl(t, v, n, ctx, geo) {
   const color = ctx.tone(t, s.status);
   const live = s.status === "running" && s.agent;
   const done = !live && s.result;
-  const lit = s.status !== "waiting";
+  const lit = s.status !== "waiting" && s.status !== "skipped";
+  if (s.status === "skipped") return box.border(1).border_color(t.border).bg(t.background).opacity(0.4).px(tx(12)).py(tx(9))
+    .tooltip(`${s.id}: not run at this lane's size`)
+    .child(v_flex().gap(tx(4)).child(div().text_size(tx(9.5)).font_family("monospace").text_color(t.dim).child(l.title.toUpperCase()))
+      .child(h_flex().gap(tx(7)).items_center().child(svg(`mods/factory/icons/${s.role}.svg`).size(tx(15)).text_color(t.dim))
+        .child(div().text_size(tx(13.5)).text_color(t.dim).child(s.id)))
+      .child(div().text_size(tx(10.5)).text_color(t.dim).child("not at this size")));
   return box.border(live ? 2 : 1).border_color(live ? color : lit ? color + "aa" : t.border)
     .bg(live ? color + "26" : lit ? t.chrome : t.background).px(tx(12)).py(tx(9))
     .when(Boolean(l.planned), (el) => el.opacity(0.75))

@@ -23,6 +23,7 @@ Write it to the path your brief gives, and nowhere else. The first line is exact
 - Reviewers: `VERDICT: APPROVE at <full sha>`, `VERDICT: CHANGES REQUESTED at <full sha>` or
   `VERDICT: ESCALATE at <full sha>`, then your stage in parentheses, such as `(reviewer)`
 - A ruling (the architect, when asked): `RULING: <one sentence>`
+- Findings (the debugger): `FINDINGS: <the root cause in one sentence>`
 
 Below it:
 
@@ -56,6 +57,11 @@ Below it:
   the sha in your last verdict, checks each earlier finding is fixed, and reads the callers of
   every symbol that range changed.
 - Keep to your lens; don't redo another stage's work.
+- **Size follows risk.** Your brief names the lane's size (small, standard or high), which
+  decided the stations that run. If the change is bigger or riskier than its size (over about
+  100 lines for small, new user-visible behavior, or a sensitive path: auth, secrets,
+  migrations, payments, CI, dependencies), return `CHANGES REQUESTED` with "size up to
+  <size>" and stop. Never size down.
 
 ## Run cheaply
 

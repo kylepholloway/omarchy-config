@@ -1,21 +1,36 @@
 # The code flow: one kind of work. The dispatcher routes a task's parts to the flow whose
 # `used_for` fits. The build station's model builds; every review runs on the other model.
+# min_size: a station runs only for lanes at least that big (small, standard, high), so one
+# flow scales from a quick fix to a risky change (the Archway fleet's review tiers).
 name = "code"
-used_for = "APIs, services, libraries, CLIs, parsers, engines"
+used_for = "APIs, services, libraries, CLIs, parsers, engines: general product code"
 builds_with = "codex"
 max_fix_rounds = 3
 
 [[steps]]
 id = "build"
 role = "builder"
-skills = ["context7-mcp"]
+skills = ["context7-mcp", "house-style"]
 
 [[steps]]
 id = "qa"
 role = "qa"
 review = true
+min_size = "standard"
 
 [[steps]]
 id = "review"
 role = "reviewer"
 review = true
+
+[[steps]]
+id = "architect"
+role = "architect"
+review = true
+min_size = "high"
+
+[[steps]]
+id = "security"
+role = "security"
+review = true
+min_size = "standard"

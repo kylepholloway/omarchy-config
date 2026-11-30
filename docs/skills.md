@@ -18,7 +18,8 @@ every tool sees it. Folders already in those places that aren't from here are le
 (the Claude app's own `synced` skills, Catenary's two in OpenCode).
 
 Today: `context7-mcp`, `find-skills`, `skillshare` (Skillshare's own, so agents can run it) and
-`factory` (the software factory, [factory.md](factory.md)). Agents: the factory's eight roles.
+`factory` (the software factory, [factory.md](factory.md)), `house-style` (Kyle's writing rules) and
+`fleet-briefs` (how a fleet lead writes briefs). Agents: the factory's nine roles.
 Agents need their own sync: `skillshare sync agents` (`herdr-sync.sh pull` runs both).
 
 ## Every day

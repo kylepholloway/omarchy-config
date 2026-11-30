@@ -38,7 +38,20 @@ HOME = Path(os.environ.get("FACTORY_HOME", Path.home() / ".factory"))
 WORK = HOME / "work"
 HOST = subprocess.run(["hostname", "-s"], capture_output=True, text=True).stdout.strip()
 OTHER = {"claude": "codex", "codex": "claude"}
-RESULT_LINE = re.compile(r"^(HANDOFF|VERDICT|RULING):\s*(.*)$")
+RESULT_LINE = re.compile(r"^(HANDOFF|VERDICT|RULING|FINDINGS):\s*(.*)$")
+# How big a lane is decides which stations run (a station's min_size). From the Archway fleet's tiers.
+SIZES = ["small", "standard", "high"]
+SIZE_ALIASES = {"trivial": "small", "small": "small", "standard": "standard", "medium": "standard",
+                "large": "high", "high": "high"}
+
+
+def size_of(value):
+    return SIZE_ALIASES.get(str(value or "standard").strip().lower(), "standard")
+
+
+def runs_at(step, size):
+    """Does this station run for a lane of this size?"""
+    return SIZES.index(size_of(size)) >= SIZES.index(size_of(step.get("min_size", "small")))
 
 
 def die(msg):
@@ -165,7 +178,7 @@ def parse_result(path):
         sha = (re.search(r"\bat ([0-9a-f]{7,40})\b", rest) or [None, None])[1]
         if kind == "HANDOFF":
             return (kind, "done" if rest.upper().startswith("DONE") else "blocked", sha)
-        if kind == "RULING":
+        if kind in ("RULING", "FINDINGS"):
             return (kind, "ruled", None)
         up = rest.upper()
         outcome = "approve" if up.startswith("APPROVE") else "changes" if up.startswith("CHANGES") else "escalate"
@@ -261,6 +274,8 @@ def next_action(st, fl):
         s = next(s for s in steps if s["status"] == "running")
         return f"wait: {s['id']} is running" + (f" ({s['note']})" if s.get("note") else "")
     if any(s["status"] == "changes" for s in steps):
+        if st["round"] >= 2 and not any(s["id"] == "debug" for s in steps) and st["round"] < fl.get("max_fix_rounds", 3):
+            return "two fix rounds failed: ask the debugger first (factory launch --step debug), then brief the builder with its findings"
         if st["round"] >= fl.get("max_fix_rounds", 3):
             if any(s["id"] == "ruling" and s["status"] == "approved" for s in steps):
                 return "ruling given: read it; apply it in a fix round (launch build), re-scope, or ask Kyle"
@@ -269,7 +284,7 @@ def next_action(st, fl):
     waiting = [s for s in steps if s["status"] == "waiting"]
     if waiting:
         return f"launch {waiting[0]['id']}"
-    return "done: every step approved; push, open the PR, update the tracker"
+    return "done: every station approved; push, open the PR, update the tracker"
 
 
 # ------------------------------------------------------------------- herdr
@@ -391,7 +406,8 @@ def cmd_render(a):
     for ln in plan.get("lanes", []):
         fl_name, fl = lane_flow(ln)
         builder = ln.get("builds_with", fl.get("builds_with", "codex"))
-        steps = " → ".join(s["id"] for s in fl["steps"])
+        size = size_of(ln.get("size", plan.get("size")))
+        steps = " → ".join(s["id"] for s in fl["steps"] if runs_at(s, size)) + f" ({size})"
         lines.append(f"| {ln['title']} | {ln['repo']} | {fl_name} | {builder.capitalize()} | {OTHER[builder].capitalize()} | {steps} |")
     lines += ["", "## Order", ""]
     for i, stage in enumerate(stages(plan), 1):
@@ -426,10 +442,11 @@ def cmd_approve(a):
         d = w / "lanes" / ln["id"]
         for sub in ("briefs", "prompts", "results"):
             (d / sub).mkdir(parents=True, exist_ok=True)
+        size = size_of(ln.get("size", plan.get("size")))
         steps = [{"id": s["id"], "role": s["role"], "review": bool(s.get("review")), "skills": s.get("skills", []),
-                  "model": OTHER[builder] if s.get("review") else builder,
-                  "status": "waiting", "round": 0} for s in fl["steps"]]
-        write_json(d / "state.json", {"lane": ln["id"], "title": ln["title"], "repo": ln["repo"],
+                  "model": OTHER[builder] if s.get("review") else builder, "min_size": s.get("min_size", "small"),
+                  "status": "waiting" if runs_at(s, size) else "skipped", "round": 0} for s in fl["steps"]]
+        write_json(d / "state.json", {"lane": ln["id"], "title": ln["title"], "repo": ln["repo"], "size": size,
                                       "flow": fl_name, "builder": builder,
                                       "after": ln.get("after", []), "round": 0, "steps": steps})
     st.update(status="running", approved=now())
@@ -512,8 +529,9 @@ def cmd_launch(a):
         die(f"{a.lane}: a step is still running (factory status); --force to start another")
 
     # Which step: the one asked for, a fix round, or the next waiting one.
-    if a.step == "ruling":
-        step = {"id": "ruling", "role": "architect", "review": True, "model": OTHER[ls["builder"]], "round": ls["round"]}
+    if a.step in ("ruling", "debug"):
+        step = {"id": a.step, "role": "architect" if a.step == "ruling" else "debugger", "review": True,
+                "model": OTHER[ls["builder"]], "round": ls["round"]}
     else:
         changes = [i for i, s in enumerate(steps) if s["status"] == "changes"]
         want = a.step or ("build" if changes else next((s["id"] for s in steps if s["status"] == "waiting"), None))
@@ -590,7 +608,7 @@ def cmd_launch(a):
     terminal = r.get("terminal")
     label(terminal, **{"factory.fleet": st.get("lead") or st.get("dispatcher") or "", "factory.work": f"{w.parent.name}/{w.name}",
                        "factory.step": f"{step['id']} · {ls['title']}", "factory.role": step["role"]})
-    if step["id"] != "ruling":
+    if step["id"] not in ("ruling", "debug"):
         step.update(status="running", started=now(), agent=terminal, result=str(result))
         step.pop("note", None)
     else:
@@ -639,7 +657,7 @@ def cmd_board(_a):
         out = []
         for lane, ls in refresh(w).items():
             out.append({"id": lane, "title": ls.get("title", lane), "repo": ls.get("repo"), "round": ls.get("round", 0),
-                        "after": ls.get("after", []), "flow": ls.get("flow"),
+                        "after": ls.get("after", []), "flow": ls.get("flow"), "size": ls.get("size"),
                         "builder": ls.get("builder"), "next": next_action(ls, flow(ls["flow"])),
                         "steps": [{**{k: s.get(k) for k in ("id", "role", "model", "status", "round", "agent", "note", "sha", "skills")},
                                    "result": kept_result(w, lane, s)} for s in ls["steps"]]})
@@ -654,7 +672,9 @@ def cmd_board(_a):
                 out.append({"id": ln["id"], "title": ln.get("title", ln["id"]), "repo": ln.get("repo"), "round": 0,
                             "after": ln.get("after", []), "flow": fl.get("name"),
                             "builder": builder, "planned": True, "next": "after approval",
-                            "steps": [{"id": st["id"], "role": st["role"], "status": "waiting", "round": 0, "skills": st.get("skills", []),
+                            "size": size_of(ln.get("size", plan.get("size"))),
+                            "steps": [{"id": st["id"], "role": st["role"], "round": 0, "skills": st.get("skills", []),
+                                       "status": "waiting" if runs_at(st, ln.get("size", plan.get("size"))) else "skipped",
                                        "model": OTHER[builder] if st.get("review") else builder} for st in fl["steps"]]})
         last = ""
         if (w / "log.md").exists():
@@ -707,7 +727,7 @@ def cmd_flows(_a):
     for f in sorted((SKILL / "flows").glob("*.toml")):
         fl = load_toml(f)
         flows.append({"name": f.stem, "max_fix_rounds": fl.get("max_fix_rounds", 3),
-                      "steps": [{"id": s["id"], "role": s["role"], "review": bool(s.get("review")), "skills": s.get("skills", []), "lens": s.get("lens", "")}
+                      "steps": [{"id": s["id"], "role": s["role"], "review": bool(s.get("review")), "skills": s.get("skills", []), "lens": s.get("lens", ""), "min_size": s.get("min_size", "small")}
                                 for s in fl.get("steps", [])],
                       "used_for": fl.get("used_for", ""), "builds_with": fl.get("builds_with", "codex"),
                       "lens": build_step(fl).get("lens", "")})
@@ -737,16 +757,22 @@ def cmd_flow_save(a):
     builds = [s for s in steps if s["role"] == "builder"]
     if len(builds) != 1 or builds[0]["id"] != "build" or steps[0]["id"] != "build":
         die("a flow starts with exactly one builder step, named build (fix rounds go back to it)")
+    existing = SKILL / "flows" / f"{a.name}.toml"
+    prev = load_toml(existing) if existing.exists() else {}
+    used_for = a.used_for if a.used_for is not None else prev.get("used_for", "")
+    builds_with = a.builds_with or prev.get("builds_with", "codex")
     lines = [f"# The {a.name} flow: one kind of work. The dispatcher routes a task's parts to the flow whose",
              "# `used_for` fits. The build station's model builds; every review runs on the other model.",
              f"# Last edited in Herdr's Factory panel, {dt.date.today().isoformat()}.",
-             f'name = "{a.name}"', f"used_for = {json.dumps(a.used_for or '')}", f'builds_with = "{a.builds_with}"',
+             f'name = "{a.name}"', f"used_for = {json.dumps(used_for)}", f'builds_with = "{builds_with}"',
              f"max_fix_rounds = {int(a.max_fix_rounds)}", ""]
     for s in steps:
         sk = [k for k in s.get("skills", []) if re.fullmatch(r"[a-z0-9][a-z0-9_.-]*", k)]
         lines += ["[[steps]]", f'id = "{s["id"]}"', f'role = "{s["role"]}"'] + (["review = true"] if s["role"] != "builder" else [])
         if s["role"] == "builder" and s.get("lens"):
             lines.append(f"lens = {json.dumps(s['lens'])}")
+        if s["role"] != "builder" and size_of(s.get("min_size", "small")) != "small":
+            lines.append(f'min_size = "{size_of(s["min_size"])}"')
         lines += ([f"skills = [{', '.join(json.dumps(k) for k in sk)}]"] if sk else []) + [""]
     (SKILL / "flows" / f"{a.name}.toml").write_text("\n".join(lines))
     print(f"saved flows/{a.name}.toml ({len(steps)} steps)")
@@ -773,8 +799,8 @@ def main():
     s = sub.add_parser("review"); s.add_argument("work"); s.set_defaults(f=cmd_review)
     s = sub.add_parser("flows"); s.set_defaults(f=cmd_flows)
     s = sub.add_parser("flow-save"); s.add_argument("name"); s.add_argument("steps", help="JSON list of {id, role}")
-    s.add_argument("--max-fix-rounds", type=int, default=3); s.add_argument("--used-for", default="")
-    s.add_argument("--builds-with", choices=list(OTHER), default="codex"); s.set_defaults(f=cmd_flow_save)
+    s.add_argument("--max-fix-rounds", type=int, default=3); s.add_argument("--used-for", default=None)
+    s.add_argument("--builds-with", choices=list(OTHER), default=None); s.set_defaults(f=cmd_flow_save)
 
     s = sub.add_parser("log"); s.add_argument("work"); s.add_argument("text", nargs="+"); s.set_defaults(f=cmd_log)
     a = ap.parse_args()

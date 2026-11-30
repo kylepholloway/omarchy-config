@@ -1,0 +1,30 @@
+# The bugfix flow: one kind of work. The dispatcher routes a task's parts to the flow whose
+# `used_for` fits. The build station's model builds; every review runs on the other model.
+# min_size: a station runs only for lanes at least that big (small, standard, high), so one
+# flow scales from a quick fix to a risky change (the Archway fleet's review tiers).
+name = "bugfix"
+used_for = "a reported bug or regression: reproduce it, fix the cause, prove it stays fixed"
+builds_with = "codex"
+max_fix_rounds = 3
+
+[[steps]]
+id = "build"
+role = "builder"
+lens = "Bugfix: first reproduce the bug with a test that fails at the base, then fix the cause (not the symptom), then show the test passing. Name the root cause in your result, and whether anything else shares it."
+skills = ["context7-mcp", "house-style"]
+
+[[steps]]
+id = "qa"
+role = "qa"
+review = true
+
+[[steps]]
+id = "review"
+role = "reviewer"
+review = true
+
+[[steps]]
+id = "security"
+role = "security"
+review = true
+min_size = "standard"

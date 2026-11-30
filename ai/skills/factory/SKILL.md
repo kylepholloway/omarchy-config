@@ -32,6 +32,11 @@ skill's folder is a link into that repo.
 1. Understand the request. Read enough of the project (its rules, the repos involved, the
    tracker if there is one) to plan it well. Ask Kyle only what you can't find out.
 2. `$F new <project> <slug> --title "<title>"`, then fill in its `plan.toml`:
+   - **Size:** `small` (under about 100 lines, one repo, nothing sensitive), `standard`
+     (bigger, or what users can do or see changes), `high` (cross-repo, a shared contract, a
+     big refactor or risky code). Auth, secrets, migrations, payments, CI and dependency
+     changes are at least `standard`. Set `size` per lane when lanes differ; stations above
+     a lane's size are skipped. When in doubt, size up.
    - **Lanes:** split by repo and by kind of work. Pick each lane's `flow` from `flows/` by
      its `used_for`; the flow sets the stations and its `builds_with` the builder model
      (override with `builds_with` on the lane when there's a reason; say it).
@@ -54,7 +59,8 @@ Every check-in (wake every 10 to 15 minutes while lanes run; use your scheduler 
 
 1. `$F status <work>`. It reads results, moves steps on, and prints each lane's next action.
 2. For each lane, do its next action:
-   - **launch <step>:** write the brief to a file, then
+   - **launch <step>:** write the brief to a file (the `fleet-briefs` skill has the template
+     for each kind of station), then
      `$F launch <work> <lane> --brief <file>`. The brief says exactly what to do, what done
      looks like, the contracts, the head sha and range to review, the verdicts so far (for a
      fix round) and the project's gate commands. The tool adds the rules, the role and the
@@ -62,6 +68,8 @@ Every check-in (wake every 10 to 15 minutes while lanes run; use your scheduler 
    - **fix round:** a review asked for changes. Brief the builder with every verdict's
      findings; `$F launch <work> <lane> --brief <file>` (it knows it's a fix round and reruns
      the reviews after).
+   - **debug:** two fix rounds failed. `--step debug` asks the debugger (other model, fresh
+     context) for the root cause; brief the builder with its `FINDINGS:`.
    - **ruling:** past the fix-round limit. `--step ruling` asks the architect; then apply it,
      re-scope, or ask Kyle.
    - **blocked:** read the result; answer `Needs lead:` yourself if you can, or ask Kyle.
