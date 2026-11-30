@@ -14,6 +14,7 @@ The lead (a Claude session) decides; this tool does the bookkeeping and the laun
            [--step ID] [--cwd DIR]             (the cross-model rule is enforced here)
   factory log <work> <text>                    add a newest-first line to log.md
   factory board                                every piece of work as JSON (the Herdr panel)
+  factory flows | flow-save <name> <steps>     list flows as JSON | write one (the panel's Flows tab)
 
 <work> is "<project>/<id>", an id, or the end of one ("usage-billing"). Work lives in
 ~/.factory/work (FACTORY_HOME to move it). Library: this skill's folder, resolved through
@@ -600,6 +601,7 @@ def cmd_board(_a):
         out = []
         for lane, ls in refresh(w).items():
             out.append({"id": lane, "title": ls.get("title", lane), "repo": ls.get("repo"), "round": ls.get("round", 0),
+                        "after": ls.get("after", []), "specialist": ls.get("specialist"),
                         "builder": ls.get("builder"), "next": next_action(ls, flow(ls["flow"])),
                         "steps": [{**{k: s.get(k) for k in ("id", "role", "model", "status", "round", "agent", "note", "sha")},
                                    "result": kept_result(w, lane, s)} for s in ls["steps"]]})
@@ -614,6 +616,7 @@ def cmd_board(_a):
                 except SystemExit:
                     continue
                 out.append({"id": ln["id"], "title": ln.get("title", ln["id"]), "repo": ln.get("repo"), "round": 0,
+                            "after": ln.get("after", []), "specialist": ln.get("specialist"),
                             "builder": builder, "planned": True, "next": f"{ln.get('specialist', '')} · after approval",
                             "steps": [{"id": st["id"], "role": st["role"], "status": "waiting", "round": 0,
                                        "model": OTHER[builder] if st.get("review") else builder} for st in fl["steps"]]})
@@ -625,7 +628,9 @@ def cmd_board(_a):
         works.append({"project": w.parent.name, "project_name": pname, "created": st.get("created"),
                       "id": w.name, "title": title, "status": st["status"],
                       "path": str(w), "plan": str(w / "PLAN.md"), "last": last, "lanes": out,
-                      "dispatcher": st.get("dispatcher"), "planned": planned, "size": plan.get("size", "")})
+                      "dispatcher": st.get("dispatcher"), "planned": planned, "size": plan.get("size", ""),
+                      "contracts": [{"id": c["id"], "title": c.get("title", c["id"]), "owner": c.get("owner"),
+                                     "fixed": (w / "contracts" / f"{c['id']}.md").exists()} for c in plan.get("contracts", [])]})
     print(json.dumps({"works": works, "inbox": inbox(works), "host": HOST}))
 
 
@@ -656,6 +661,67 @@ def inbox(works):
     return sorted(items, key=lambda i: i["rank"])
 
 
+def cmd_flows(_a):
+    """Every flow, the specialists that use it, and the roles a step can take, as JSON."""
+    ros = roster()
+    roles = []
+    for f in sorted((LIBRARY / "agents").glob("*.md")):
+        m = re.search(r"^description:\s*(.+)$", f.read_text(), re.M)
+        roles.append({"name": f.stem, "description": (m.group(1).strip() if m else "")})
+    flows = []
+    for f in sorted((SKILL / "flows").glob("*.toml")):
+        fl = load_toml(f)
+        flows.append({"name": f.stem, "max_fix_rounds": fl.get("max_fix_rounds", 3),
+                      "steps": [{"id": s["id"], "role": s["role"], "review": bool(s.get("review"))} for s in fl.get("steps", [])],
+                      "used_by": [{"specialist": k, "builds_with": v.get("builds_with")} for k, v in ros.items() if v.get("flow") == f.stem]})
+    specialists = [{"name": k, "good_at": v.get("good_at", ""), "flow": v.get("flow"), "builds_with": v.get("builds_with")}
+                   for k, v in ros.items()]
+    print(json.dumps({"flows": flows, "roles": roles, "specialists": specialists}))
+
+
+def cmd_flow_save(a):
+    """Write flows/<name>.toml from a JSON list of steps (the Flows tab's editor)."""
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", a.name):
+        die("a flow's name is lowercase letters, digits and dashes")
+    steps = json.loads(a.steps)
+    known = {f.stem for f in (LIBRARY / "agents").glob("*.md")}
+    ids = [s["id"] for s in steps]
+    if len(set(ids)) != len(ids):
+        die("two steps have the same id")
+    for s in steps:
+        if not re.fullmatch(r"[a-z][a-z0-9-]{0,23}", s["id"]):
+            die(f"step id {s['id']!r}: lowercase letters, digits and dashes")
+        if s["role"] not in known:
+            die(f"step {s['id']}: no role {s['role']!r} in ai/agents")
+    builds = [s for s in steps if s["role"] == "builder"]
+    if len(builds) != 1 or builds[0]["id"] != "build" or steps[0]["id"] != "build":
+        die("a flow starts with exactly one builder step, named build (fix rounds go back to it)")
+    lines = [f"# Edited in Herdr's Factory panel (Flows), {dt.date.today().isoformat()}. Steps run in order;",
+             "# review steps run on the other model from the builder.",
+             f'name = "{a.name}"', f"max_fix_rounds = {int(a.max_fix_rounds)}", ""]
+    for s in steps:
+        lines += ["[[steps]]", f'id = "{s["id"]}"', f'role = "{s["role"]}"'] + (["review = true"] if s["role"] != "builder" else []) + [""]
+    (SKILL / "flows" / f"{a.name}.toml").write_text("\n".join(lines))
+    print(f"saved flows/{a.name}.toml ({len(steps)} steps)")
+
+
+def cmd_roster_set(a):
+    """Change one specialist's flow or builder model in roster.toml, keeping its comments."""
+    path = SKILL / "roster.toml"
+    text = path.read_text()
+    m = re.search(rf"^\[{re.escape(a.specialist)}\]\n(.*?)(?=^\[|\Z)", text, re.M | re.S)
+    if not m:
+        die(f"no specialist {a.specialist!r} in roster.toml")
+    body = m.group(1)
+    if a.flow:
+        flow(a.flow)
+        body = re.sub(r'^flow = ".*"$', f'flow = "{a.flow}"', body, flags=re.M)
+    if a.builds_with:
+        body = re.sub(r'^builds_with = ".*"$', f'builds_with = "{a.builds_with}"', body, flags=re.M)
+    path.write_text(text[:m.start(1)] + body + text[m.end(1):])
+    print(f"{a.specialist}: flow {roster()[a.specialist]['flow']}, builds with {roster()[a.specialist]['builds_with']}")
+
+
 def cmd_log(a):
     w = find_work(a.work)
     log(w, " ".join(a.text))
@@ -675,6 +741,11 @@ def main():
     s.add_argument("--force", action="store_true"); s.add_argument("--no-wait", action="store_true"); s.set_defaults(f=cmd_launch)
     s = sub.add_parser("board"); s.set_defaults(f=cmd_board)
     s = sub.add_parser("review"); s.add_argument("work"); s.set_defaults(f=cmd_review)
+    s = sub.add_parser("flows"); s.set_defaults(f=cmd_flows)
+    s = sub.add_parser("flow-save"); s.add_argument("name"); s.add_argument("steps", help="JSON list of {id, role}")
+    s.add_argument("--max-fix-rounds", type=int, default=3); s.set_defaults(f=cmd_flow_save)
+    s = sub.add_parser("roster-set"); s.add_argument("specialist"); s.add_argument("--flow")
+    s.add_argument("--builds-with", choices=list(OTHER)); s.set_defaults(f=cmd_roster_set)
     s = sub.add_parser("log"); s.add_argument("work"); s.add_argument("text", nargs="+"); s.set_defaults(f=cmd_log)
     a = ap.parse_args()
     WORK.mkdir(parents=True, exist_ok=True)
