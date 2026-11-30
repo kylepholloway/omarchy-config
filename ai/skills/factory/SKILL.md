@@ -1,12 +1,13 @@
 ---
 name: factory
-description: Kyle's software factory. Use when Kyle hands over a piece of work to plan and run with agents ("dispatch this", "plan this out", "run this through the factory", "be the lead for X"), when acting as the dispatcher or a lead, or when checking on factory work (factory ls, status). Plans work into lanes, gets Kyle's approval on a PLAN.md, then runs each lane's flow with Claude and Codex agents in Herdr, never letting a model review its own work.
+description: Kyle's software factory. Use when Kyle starts a fleet or hands over a piece of work to plan and run with agents ("new fleet", "dispatch this", "plan this out", "run this through the factory"), when leading a fleet, or when checking on factory work (factory ls, status). Plans work into lanes, gets Kyle's approval on a PLAN.md, then runs each lane's flow with Claude and Codex agents in Herdr, never letting a model review its own work.
 ---
 
 # The software factory
 
-You are either the **dispatcher** (you plan and route; you never build) or a **lead** (you run
-one approved piece of work to done). The design is `docs/factory.md` in omarchy-config. The
+You are a **fleet**: the one session that plans a piece of work with Kyle, then leads it to done.
+Your Herdr card carries a FLEET tag and every agent you start nests under it. You plan and
+route and check in; you never build or review yourself. The design is `docs/factory.md` in omarchy-config. The
 `factory` tool (`bin/factory` beside this file) does the bookkeeping and the launching; you do
 the thinking. Run it as:
 
@@ -20,9 +21,9 @@ its builder model, and its stations, each an agent with its skills), `models.tom
 folder per machine, Herdr space, repos, rules, tracker), `templates/plan.toml`. Roles are the
 agents in `~/.claude/agents` (Skillshare links them from omarchy-config `ai/agents/`).
 
-## As the dispatcher
+## Planning (as the fleet starts)
 
-Kyle usually starts you from a project's **+** menu in Herdr ("New piece of work"), which tells
+Kyle usually starts you from a project's **+** menu in Herdr ("New fleet"), which tells
 you the project's Herdr space. Find the project file in `projects/` whose `space` matches. If
 there is none, offer to write one (folder per machine from `hostname -s`, the space, the repos
 with their base branches, the rules file, the tracker), and commit it in omarchy-config: this
@@ -41,14 +42,13 @@ skill's folder is a link into that repo.
      recommendation. **Risks:** what could go wrong and how you'd notice.
 3. `$F review <work>`: it renders `PLAN.md` and opens it for Kyle as a **Plan** tab in the
    project's Herdr space, with **Approve** and **Request changes**. Both buttons answer this
-   session (it records your terminal), so tell Kyle in one line that the plan is up, then wait.
+   session (`factory new` recorded your terminal as the fleet's lead), so tell Kyle in one line that the plan is up, then wait.
    A change request arrives as a message here: revise `plan.toml`, run `$F review` again.
 4. On approval ("Kyle approved the plan for ..."): `$F approve <work>`. Create the tickets if the project has a tracker (an epic
-   or parent issue, one ticket per lane; link them in `log.md`), then hand the work to a lead:
-   either take it on yourself in a fresh session, or start one in the project's Herdr space
-   with the prompt "You are the lead for factory work <project>/<id>. Use the factory skill."
+   or parent issue, one ticket per lane; link them in `log.md`),
+   then carry on below as its lead, in this same session.
 
-## As a lead
+## Leading (after approval)
 
 Every check-in (wake every 10 to 15 minutes while lanes run; use your scheduler or `/loop`):
 

@@ -581,8 +581,10 @@ export default class Factory extends View {
     if (this.mapRef) return this.renderMapTab(t);
     const works = this.data?.works ?? [];
     const inboxCount = this.inboxItems().length;
+    if (this.tab === "work") this.tab = null;
     this.tab ??= inboxCount ? "inbox" : "agents";
-    const tabs = [["inbox", "Inbox", inboxCount], ["agents", "Agents", agents().length], ["work", "Runs", works.length], ["flows", "Flows", this.flowData?.flows.length ?? 0]];
+    // A fleet's live view (its Map) opens from its lead's card in the sidebar; there is no Runs list.
+    const tabs = [["inbox", "Inbox", inboxCount], ["agents", "Agents", agents().length], ["flows", "Flows", this.flowData?.flows.length ?? 0]];
     const tabEl = ([id, name, n]) => h_flex().id(`tab-${id}`).h(28).px(9).gap(5).items_center().rounded(6).cursor_pointer()
       .bg(this.tab === id ? t.selected : "#00000000").text_color(this.tab === id ? t.foreground : t.muted).text_size(12)
       .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { this.tab = id; if (id === "flows") this.loadFlows(cx); else if (id !== "agents") this.load(cx); cx.notify(); })

@@ -194,6 +194,22 @@ def agent_gone(alive, terminal):
     return t is None or t.get("agent") in SHELLS
 
 
+def label(terminal, **kv):
+    """Herdr labels on a terminal: the sidebar groups a fleet's agents under its lead by them."""
+    if terminal:
+        subprocess.run(["hc", "label", terminal, *[f"{k}={v}" for k, v in kv.items()]], capture_output=True, timeout=20)
+
+
+def pane_of(terminal):
+    r = subprocess.run(["herdr-app", "ls"], capture_output=True, text=True, timeout=30)
+    for sp in json.loads(r.stdout).get("spaces", []):
+        for tab in sp["tabs"]:
+            for x in tab["terminals"]:
+                if x["terminal"] == terminal:
+                    return x["pane"]
+    return None
+
+
 def close_tab_of(terminal):
     r = subprocess.run(["herdr-app", "ls"], capture_output=True, text=True, timeout=30)
     for sp in json.loads(r.stdout).get("spaces", []):
@@ -328,8 +344,16 @@ def cmd_new(a):
     plan = (SKILL / "templates" / "plan.toml").read_text()
     plan = plan.replace("{{title}}", a.title or a.slug.replace("-", " ").capitalize()).replace("{{project}}", a.project)
     (w / "plan.toml").write_text(plan)
-    write_json(w / "state.json", {"project": a.project, "id": wid, "status": "planning", "created": now()})
-    log(w, "started")
+    lead = os.environ.get("HC_TERMINAL_ID")
+    write_json(w / "state.json", {"project": a.project, "id": wid, "status": "planning", "created": now(),
+                                  "lead": lead, "dispatcher": lead})
+    if lead:  # this session is the fleet: tag it, and name its card after the work
+        label(lead, **{"factory.lead": f"{a.project}/{wid}"})
+        pane = pane_of(lead)
+        if pane:
+            subprocess.run(["herdr-app", "do", "pane.rename", json.dumps({"pane": pane, "name": a.title or a.slug})],
+                           capture_output=True, timeout=30)
+    log(w, "fleet started" + (f" by {lead}" if lead else ""))
     print(w)
 
 
@@ -564,6 +588,8 @@ def cmd_launch(a):
     r = herdr("tab.new", {"space": space_id(p["space"]), "name": name, "folder": str(cwd),
                           "argv": argv, "task": task, "focus": False})
     terminal = r.get("terminal")
+    label(terminal, **{"factory.fleet": st.get("lead") or st.get("dispatcher") or "", "factory.work": f"{w.parent.name}/{w.name}",
+                       "factory.step": f"{step['id']} · {ls['title']}", "factory.role": step["role"]})
     if step["id"] != "ruling":
         step.update(status="running", started=now(), agent=terminal, result=str(result))
         step.pop("note", None)
@@ -638,7 +664,7 @@ def cmd_board(_a):
         works.append({"project": w.parent.name, "project_name": pname, "created": st.get("created"),
                       "id": w.name, "title": title, "status": st["status"],
                       "path": str(w), "plan": str(w / "PLAN.md"), "last": last, "lanes": out,
-                      "dispatcher": st.get("dispatcher"), "planned": planned, "size": plan.get("size", ""),
+                      "dispatcher": st.get("dispatcher"), "lead": st.get("lead") or st.get("dispatcher"), "planned": planned, "size": plan.get("size", ""),
                       "contracts": [{"id": c["id"], "title": c.get("title", c["id"]), "owner": c.get("owner"),
                                      "fixed": (w / "contracts" / f"{c['id']}.md").exists()} for c in plan.get("contracts", [])]})
     print(json.dumps({"works": works, "inbox": inbox(works), "host": HOST}))
