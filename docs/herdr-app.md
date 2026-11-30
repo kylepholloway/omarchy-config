@@ -19,7 +19,8 @@ project's coding agents as cards. It replaces Herdr's separate Agents panel.
   color; agent cards are outlines in that color, and the focused card is a solid fill with
   dark or white text, whichever reads better.
 - **Agent cards** under each project, grouped Needs you / Done / Working / Idle with
-  counts, showing the program icon, the agent's title, time since its status last changed,
+  counts, showing the program icon, the agent's name (its tab's name once you rename the
+  tab, if it is the tab's only pane; else Claude's own title), time since its status last changed,
   and its status. Click a card to go to that pane. The project row shows the same counts
   on the right.
 - **Home tabs**: every project's first tab (`ctrl-1`) is the `Home` mod. It shows the logo,

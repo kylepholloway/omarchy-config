@@ -54,9 +54,15 @@ async function both(a, b) {
 // that draws space avatars): one strong color per hue, light and dark alike.
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
 
-// What a card says: the agent's own title without its status glyph, else its tab.
+// What a card says: a name someone gave it (its pane's, or its tab's when the agent is
+// the tab's only pane, so a tab rename shows here too), else the agent's own title
+// without its status glyph, else its tab.
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
+const tabFor = (id) => { for (const s of spaces()) { const t = s.tabs.find((t) => t.id === id); if (t) return t; } return null; };
 function cardLabel(a) {
+  if (a.pane_name) return a.pane_name;
+  const named = tabFor(a.tab);
+  if (named?.named && named.panes === 1 && named.name) return named.name;
   const live = clean(a.title);
   const plain = !live || /^[~/]/.test(live) || live.includes("@") || live === a.program?.name || live.toLowerCase() === a.program?.key;
   const tab = /^\d+$/.test(a.tab_name ?? "") ? "" : a.tab_name;
@@ -579,6 +585,7 @@ export default class Spaces extends View {
     const now = Date.now();
     const card = (a) => {
       const p = a.program;
+      const label = cardLabel(a);
       const on = a.focused;
       const ink = on ? inkOn(tint) : null; // text on the solid brand fill
       const pic = !p?.icon ? null : p.tint ? svg(p.icon).size(12).flex_none().text_color(ink ?? t.foreground) : image(p.icon).size(12).flex_none();
@@ -587,12 +594,12 @@ export default class Spaces extends View {
         .bg(on ? tint : "#00000000").border(1).border_color(blocked ? t.blocked : on ? tint : tint + "4d")
         .text_size(11.5).text_color(ink ?? (a.status === "idle" ? t.muted : t.foreground)).when(on, (el) => el.font_medium())
         .cursor_pointer().when(!on, (el) => el.hover((s) => s.bg(tint + "1f").text_color(t.foreground)))
-        .tooltip(`${p?.name ?? "Agent"} · ${cardLabel(a)} · ${a.status}`)
+        .tooltip(`${p?.name ?? "Agent"} · ${label} · ${a.status}`)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => { cx.stop_propagation(); run("pane.focus", { pane: a.pane }); })
         .when(Boolean(pic), (el) => el.child(pic))
-        .child(div().flex_1().min_w(0).truncate().child(cardLabel(a)))
+        .child(div().flex_1().min_w(0).truncate().child(label))
         .when(Boolean(this.changed[a.address]), (el) => el.child(div().flex_none().text_size(10.5).text_color(ink ? ink + "b3" : t.dim).child(duration(now - this.changed[a.address].at))))
         .child(cardStatus(a, t, ink));
     };
