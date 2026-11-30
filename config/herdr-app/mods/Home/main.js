@@ -4,13 +4,14 @@
 // after every terminal in it has closed. Props: { space, folder, repos?, exact? }
 //   repos: where to look for git repos (default: folder)
 //   exact: list only sessions started in folder itself (for the home folder)
-//   notes: the notes file (default: <folder>/NOTES.md; ~/Documents/omarchy-notes.md with exact)
+//   notes: the notes file (default: <folder>/NOTES.md; <folder>/Documents/omarchy-notes.md with exact)
 // Brand details come from my-spaces through shared("brand.info"); data from ./home.py.
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
 import { props, spaces, agents, shared, theme, settings, run, exec, appHome, checking, readTextFile, writeTextFile } from "herdr";
 
-const short = (path) => (path ?? "").replace(/^\/home\/[^/]+/, "~");
+const HOME_RE = /^\/(?:home|Users)\/[^/]+/;
+const short = (path) => (path ?? "").replace(HOME_RE, "~");
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").trim();
 
 function ago(seconds) {
@@ -48,7 +49,7 @@ export default class ProjectHome extends View {
 
   notesPath() {
     const p = props() ?? {};
-    return p.notes ?? (p.exact ? "/home/kyle/Documents/omarchy-notes.md" : `${p.folder}/NOTES.md`);
+    return p.notes ?? (p.exact ? `${p.folder}/Documents/omarchy-notes.md` : `${p.folder}/NOTES.md`);
   }
 
   loadNotes(cx) {
@@ -90,7 +91,7 @@ export default class ProjectHome extends View {
       .child(h_flex().h(22).gap(6).items_center().text_size(11).font_medium().text_color(t.dim)
         .child("NOTES").child(div().flex_1())
         .child(div().text_size(10.5).text_color(this.notesError ? t.blocked : t.dim)
-          .child(this.notesError ?? this.notesPath().replace(/^\/home\/[^/]+/, "~"))))
+          .child(this.notesError ?? short(this.notesPath()))))
       .child(div().h(200).rounded(8).border(1).border_color(color + "4d").bg(color + "0a").p(6).overflow_hidden()
         .child(Editor.new(this.notes)));
   }
