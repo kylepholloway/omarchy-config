@@ -1,7 +1,6 @@
-// Factory: three tabs. Inbox: what waits on Kyle (questions, blocked lanes, rulings, plans to
-// approve, any agent that needs him). Agents: every running agent as a card, with its factory
-// role, lane and model when it is one. Work: every piece of software-factory work
-// (docs/factory.md), its lanes, and each lane's steps with their state and model.
+// Factory: two tabs. Inbox: what waits on Kyle (questions, blocked lanes, rulings, plans to
+// approve, any agent that needs him). Flows: the orchestrations, each editable on its canvas.
+// A fleet's live map opens from its lead's card in the sidebar.
 // Plans, results and briefs open rendered, as a tab (openDoc). It reads `factory board` (the factory skill's tool), so it
 // shows exactly what the lead sees. Click a running step to go to its agent; click a work's
 // title to open its PLAN.md beside the focused pane.
@@ -554,32 +553,6 @@ export default class Factory extends View {
     });
   }
 
-  agentsGrid(t) {
-    const order = { blocked: 0, working: 1, done: 2, idle: 3 };
-    const list = [...agents()].sort((a, b) => (order[a.status] ?? 4) - (order[b.status] ?? 4) || b.seq - a.seq);
-    if (!list.length) return [this.empty(t, "No agents running.", "Agents started in any project, by you or the factory, show here.")];
-    const known = this.steps();
-    const tone = { blocked: t.blocked ?? t.ansi3, working: t.working ?? t.ansi4, done: t.ansi2, idle: t.dim };
-    const label = { blocked: "needs you", working: "working", done: "done", idle: "idle" };
-    const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
-    return [h_flex().flex_wrap().gap(8).children(list.map((a) => {
-      const f = known[a.address];
-      const color = tone[a.status] ?? t.dim;
-      const name = f ? `${f.step} · ${f.lane}` : a.pane_name || (/^\d+$/.test(a.tab_name) ? clean(a.title) : a.tab_name) || a.program?.name || "Agent";
-      const who = f ? `${f.role} · ${f.model === "claude" ? "Claude" : "Codex"}` : a.program?.name ?? a.app ?? "";
-      return v_flex().id(`agent-${a.address}`).w(186).gap(4).px(10).py(9).rounded(8).cursor_pointer()
-        .border(1).border_color(a.focused ? t.accent : color + "55").bg(a.status === "blocked" ? color + "14" : t.chrome)
-        .hover((s) => s.bg(color + "1f")).on_click(() => run("pane.focus", { pane: a.pane }))
-        .tooltip(`${a.space_name} · ${a.tab_name}\n${clean(a.title)}\nClick to go to it`)
-        .child(h_flex().gap(6).items_center()
-          .child(div().size(7).flex_none().rounded(4).bg(color))
-          .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_medium().text_color(t.foreground).child(name)))
-        .child(div().text_size(11).text_color(t.muted).truncate().child(f ? f.work : a.space_name))
-        .child(div().text_size(11).text_color(t.dim).truncate().child(who))
-        .child(div().text_size(11).text_color(color).child(label[a.status] ?? a.status));
-    }))];
-  }
-
   empty(t, line, hint) {
     return v_flex().gap(6).py(6).text_color(t.muted).child(div().child(line)).child(div().text_size(11.5).text_color(t.dim).child(hint));
   }
@@ -591,10 +564,12 @@ export default class Factory extends View {
     if (this.mapRef) return this.renderMapTab(t);
     const works = this.data?.works ?? [];
     const inboxCount = this.inboxItems().length;
-    if (this.tab === "work") this.tab = null;
-    this.tab ??= inboxCount ? "inbox" : "agents";
+    if (this.tab === "work" || this.tab === "agents") this.tab = null;
+    this.tab ??= "inbox";
     // A fleet's live view (its Map) opens from its lead's card in the sidebar; there is no Runs list.
-    const tabs = [["inbox", "Inbox", inboxCount], ["agents", "Agents", agents().length], ["flows", "Flows", this.flowData?.flows.length ?? 0]];
+    // Agents live in the sidebar (cards, fleets nested under their lead), so the panel is
+    // what the sidebar can't show: what waits on Kyle, and the flows.
+    const tabs = [["inbox", "Inbox", inboxCount], ["flows", "Flows", this.flowData?.flows.length ?? 0]];
     const tabEl = ([id, name, n]) => h_flex().id(`tab-${id}`).h(28).px(9).gap(5).items_center().rounded(6).cursor_pointer()
       .bg(this.tab === id ? t.selected : "#00000000").text_color(this.tab === id ? t.foreground : t.muted).text_size(12)
       .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { this.tab = id; if (id === "flows") this.loadFlows(cx); else if (id !== "agents") this.load(cx); cx.notify(); })
@@ -604,7 +579,6 @@ export default class Factory extends View {
     const body = this.error ? [div().text_size(12).text_color(t.ansi1).child(`Couldn't read the factory: ${this.error}`)]
       : !this.data && this.tab !== "agents" && this.tab !== "flows" ? [div().text_color(t.dim).child("Reading…")]
       : this.tab === "inbox" ? this.inbox(t)
-      : this.tab === "agents" ? this.agentsGrid(t)
       : this.tab === "flows" ? this.flows(t)
       : works.length ? [this.full ? h_flex().flex_wrap().gap(14).items_start().children(works.map((w) => div().w(620).child(this.work(t, w))))
         : v_flex().gap(12).children(works.map((w) => this.work(t, w)))]
