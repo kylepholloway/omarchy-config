@@ -150,16 +150,9 @@ One paragraph in plain words.
 | Usage page | client | ui-engineer | Codex | Claude | ui |
 
 ## Order
-```mermaid
-flowchart LR
-  C1[Contract: usage_events schema] --> A[Meter events]
-  C1 --> B[Pricing workflow]
-  C2[Contract: GET /usage API] --> B
-  C2 --> D[Usage page]
-  A --> I[Integration check]
-  B --> I
-  D --> I
-```
+1. Contract: usage_events schema · Contract: GET /usage API
+2. Meter events (after usage_events) · Pricing workflow (after both) · Usage page (after GET /usage)
+3. Integration check
 
 ## Contracts (fixed before building starts)
 - `usage_events` table: columns and types, owned by Meter events.
