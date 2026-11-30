@@ -6,7 +6,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { brandFor, logoPath, machineLabel } from "./brands.js";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { checking, spaces, machines, panes, agents, setAgentOrder, setWindowTitle, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
+import { checking, spaces, machines, panes, agents, setAgentOrder, setWindowTitle, run, openOverlay, closeOverlay, knownAgents, props, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -122,6 +122,9 @@ export function tone(t, status) {
 
 export default class Spaces extends View {
   init(_props, cx) {
+    // Opened as a project's "+" popup: just that menu (see addMenu).
+    const addFor = props()?.addFor;
+    if (addFor) { this.addFor = addFor; this.initAdd(cx); return; }
     this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
     this.checked = {}; // where() -> when it was last looked at
     this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
@@ -519,7 +522,12 @@ export default class Spaces extends View {
     const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
     const brand = tree ? null : brandFor(w.name, place(w, panes()));
     const mine = tree ? [] : agents().filter((a) => a.space === w.id);
-    const tall = mine.length > 0;
+    const tabIds = new Set((w.tabs ?? []).map((c) => c.id));
+    const agentPanes = new Set(mine.map((a) => a.pane));
+    const shells = tree ? [] : panes().filter((p) => p.terminal && tabIds.has(p.tab) && !agentPanes.has(p.pane) && !p.program?.agent);
+    const homeTab = (w.tabs ?? []).find((c) => panes().some((p) => p.tab === c.id && p.mod === "Home")) ?? (w.tabs ?? []).find((c) => c.name === "Home");
+    const homeOn = Boolean(homeTab?.active && on);
+    const tall = mine.length + shells.length > 0;
     // The project's color: its brand's primary, else its letter tile's. Alpha suffixes need #rrggbb.
     const tint = /^#[0-9a-f]{6}$/i.test(brand?.color ?? "") ? brand.color : /^#[0-9a-f]{6}$/i.test(fill ?? "") ? fill : t.accent.slice(0, 7);
     return v_flex()
@@ -573,14 +581,26 @@ export default class Spaces extends View {
           .when(!tree && !brand?.logo, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child([...w.name][0]?.toUpperCase() ?? "?")))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
-          .when(mine.length > 0, (el) => el.child(counts(mine, t))),
+          .when(mine.length > 0, (el) => el.child(counts(mine, t)))
+          .when(Boolean(homeTab), (el) => el.child(div().id(`space-home-${w.id}`).size(20).flex_none().flex().items_center().justify_center().rounded(5)
+            .text_color(homeOn ? t.foreground : t.dim).when(homeOn, (b) => b.bg(tint + "33")).hover((s) => s.bg(tint + "33").text_color(t.foreground)).tooltip(`${w.name} home`)
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => { cx.stop_propagation(); run("space.select", { id: w.id }); run("tab.select", { id: homeTab.id }); })
+            .child(svg("mods/my-spaces/home.svg").size(12))))
+          .child(div().id(`space-add-${w.id}`).size(20).flex_none().flex().items_center().justify_center().rounded(5)
+            .text_color(t.dim).hover((s) => s.bg(tint + "33").text_color(t.foreground)).tooltip(`New agent or terminal in ${w.name}`)
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "my-spaces", kind: "popup", width: 230, height: 200, props: { addFor: w.id } }); cx.notify(); })
+            .child(svg("mods/workspace-chrome/plus.svg").size(12))),
       )
-      .when(mine.length > 0, (el) => el.child(this.cards(mine, t, tint)));
+      .when(mine.length + shells.length > 0, (el) => el.child(this.cards(mine, t, tint, shells, w)));
   }
 
   // The space's agents as little cards under its name: program icon, what it's on, status.
   // Click one to go to its pane; the press stays off the row, so it doesn't drag the space.
-  cards(list, t, tint) {
+  cards(list, t, tint, shells = [], w = null) {
     const sorted = sortAgents(list, this.changed);
     const now = Date.now();
     const card = (a) => {
@@ -598,6 +618,8 @@ export default class Spaces extends View {
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => { cx.stop_propagation(); run("pane.focus", { pane: a.pane }); })
+        // Right-click is this agent's menu (rename, split, close its pane), never the project's.
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "pane", target: { pane: a.pane, terminal: a.address } } }); })
         .when(Boolean(pic), (el) => el.child(pic))
         .child(div().flex_1().min_w(0).truncate().child(label))
         .when(Boolean(this.changed[a.address]), (el) => el.child(div().flex_none().text_size(10.5).text_color(ink ? ink + "b3" : t.dim).child(duration(now - this.changed[a.address].at))))
@@ -607,11 +629,31 @@ export default class Spaces extends View {
     const SEGMENTS = [["blocked", "Needs you"], ["done", "Done"], ["working", "Working"], ["idle", "Idle"]];
     const known = new Set(SEGMENTS.map(([s]) => s));
     const of = (s) => sorted.filter((a) => (known.has(a.status) ? a.status : "idle") === s);
-    return v_flex().gap(4).children(SEGMENTS.filter(([s]) => of(s).length).flatMap(([s, label], i) => [
+    // Plain terminals (no agent): a card each, named like a tab would be.
+    const shellCard = (p) => {
+      const tab = (w?.tabs ?? []).find((c) => c.id === p.tab);
+      const label = p.name || (tab?.named && tab.panes === 1 ? tab.name : "") || (p.cwd ? base(p.cwd) || "/" : "") || clean(p.title) || "Terminal";
+      const on = p.focused;
+      const ink = on ? inkOn(tint) : null;
+      return h_flex().id(`shell-${p.pane}`).h(24).w_full().px(7).gap(6).items_center().rounded(6)
+        .bg(on ? tint : "#00000000").border(1).border_color(on ? tint : tint + "4d")
+        .text_size(11.5).text_color(ink ?? t.muted).when(on, (el) => el.font_medium())
+        .cursor_pointer().when(!on, (el) => el.hover((s) => s.bg(tint + "1f").text_color(t.foreground)))
+        .tooltip(`Terminal · ${p.cwd ?? label}`)
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => { cx.stop_propagation(); run("pane.focus", { pane: p.pane }); })
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "pane", target: { pane: p.pane, terminal: p.terminal } } }); })
+        .child(svg("mods/workspace-chrome/terminal.svg").size(12).flex_none().text_color(ink ?? t.dim))
+        .child(div().flex_1().min_w(0).truncate().child(label));
+    };
+    const groups = SEGMENTS.filter(([s]) => of(s).length).map(([s, label]) => [label, s === "idle" ? t.dim : t[s] ?? t.dim, of(s).map(card)]);
+    if (shells.length) groups.push(["Terminals", t.dim, shells.map(shellCard)]);
+    return v_flex().gap(4).children(groups.flatMap(([label, color, rows], i) => [
       h_flex().h(18).px(2).gap(5).items_center().when(i > 0, (el) => el.mt(4)).text_size(10.5).font_medium()
-        .child(div().text_color(s === "idle" ? t.dim : t[s] ?? t.dim).child(label))
-        .child(div().text_color(t.dim).child(String(of(s).length))),
-      ...of(s).map(card),
+        .child(div().text_color(color).child(label))
+        .child(div().text_color(t.dim).child(String(rows.length))),
+      ...rows,
     ]));
   }
 
@@ -663,7 +705,32 @@ export default class Spaces extends View {
     if (dirty) localStorage.setItem("changed", JSON.stringify(this.changed));
   }
 
+  initAdd(cx) {
+    const machine = spaces().find((s) => s.id === this.addFor)?.machine;
+    this.agentChoices = (shared("new-menu.agents")?.[machine ?? ""] ?? []).filter((a) => a.installed);
+    this.handle = cx.focus_handle();
+    this.handle.focus();
+    knownAgents({ on: machine }).then((list) => { this.agentChoices = list.filter((a) => a.installed); cx.notify(); }).catch(() => {});
+  }
+
+  // A project's "+": a terminal or an agent as a new tab in that project, in its folder.
+  addMenu() {
+    const t = theme();
+    const s = spaces().find((x) => x.id === this.addFor);
+    const folder = s?.folder;
+    const row = (id, icon, name, args) => h_flex().id(id).h(31).px(9).gap(10).rounded(7).items_center().flex_none()
+      .text_color(t.foreground).hover((st) => st.bg(t.selected))
+      .on_click(() => { closeOverlay(props()?.overlay); run("space.select", { id: this.addFor }); run("tab.new", { space: this.addFor, folder, ...args }); })
+      .child(icon).child(div().flex_1().truncate().child(name));
+    const icon = (a) => a.tint ? svg(a.icon).size(14).text_color(t.foreground) : image(a.icon).size(14);
+    return v_flex().w_full().bg(t.popover).p(5).text_size(12.8).id("add-menu").track_focus(this.handle)
+      .child(div().px(9).pt(4).pb(4).text_size(11).text_color(t.dim).truncate().child(`New in ${s?.name ?? "project"}`))
+      .children(this.agentChoices.map((a) => row(`add-${a.key}`, icon(a), a.name, { name: a.name, argv: a.run })))
+      .child(row("add-terminal", svg("icons/shell.svg").size(14), "Terminal", {}));
+  }
+
   render() {
+    if (this.addFor) return this.addMenu();
     const t = theme();
     const all = agents();
     this.track(all, Date.now());

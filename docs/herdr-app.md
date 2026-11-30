@@ -21,8 +21,15 @@ project's coding agents as cards. It replaces Herdr's separate Agents panel.
 - **Agent cards** under each project, grouped Needs you / Done / Working / Idle with
   counts, showing the program icon, the agent's name (its tab's name once you rename the
   tab, if it is the tab's only pane; else Claude's own title), time since its status last changed,
-  and its status. Click a card to go to that pane. The project row shows the same counts
-  on the right.
+  and its status. Click a card to go to that pane; right-click it for that agent's menu
+  (rename, split, zoom, close its pane: closing a card never closes the project). The
+  project row shows the same counts on the right, then a **+** that starts Claude Code,
+  Codex or a terminal as a new tab in that project's folder, and before it a house that
+  opens the project's Home tab. Terminals without an agent get cards too, under
+  **Terminals**, named after their folder. Right-click the project's name for the
+  project's menu. Since November 30, 2026 the sidebar is the only way to tabs: the tab bar
+  (`my-tabs`) no longer lists them or has a +, and keeps only Files, Changes and room for
+  what comes next.
 - **Home tabs**: every project's first tab (`ctrl-1`) is the `Home` mod. It shows the logo,
   name, folder and agent counts; buttons for New Claude Code and Terminal;
   **recent Claude sessions** (AI titles, newest first; click to resume with
@@ -47,8 +54,8 @@ project's coding agents as cards. It replaces Herdr's separate Agents panel.
   it 6): `my-spaces` checks every 20 seconds and rewrites the Brands layout only when it
   changes.
 - **Window title** names the active project ("Archway · Herdr") for the window switcher.
-- **Tab bar** (`my-tabs`, a clone of Herdr's `tabs`): the active tab has the project's brand
-  outline and tint; the Home tab shows the project logo.
+- **Top bar** (`my-tabs`, a clone of Herdr's `tabs`): the Files and Changes buttons. Its tab
+  list (brand-tinted tabs, logo on Home) is switched off; the code is kept in `main.js`.
 
 ## Files
 
