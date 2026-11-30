@@ -9,7 +9,7 @@ import { brandFor, logoPath, machineLabel, remoteFor, setHost } from "./brands.j
 // A remote machine's mark color as #rrggbb (REMOTES in brands.js), or null.
 const remoteTint = (m, t) => { const c = remoteFor(m)?.color; const v = c?.startsWith("#") ? c : t[c]; return /^#[0-9a-f]{6}/i.test(v ?? "") ? v.slice(0, 7) : null; };
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { pickFolder, checking, spaces, machines, panes, agents, setAgentOrder, setWindowTitle, run, openOverlay, closeOverlay, knownAgents, props, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
+import { pickFolder, terminals, checking, spaces, machines, panes, agents, setAgentOrder, setWindowTitle, run, openOverlay, closeOverlay, knownAgents, props, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -78,6 +78,40 @@ function sortAgents(list, changed) {
   const at = (a) => changed[a.address]?.at ?? 0;
   return [...list].sort((a, b) => (RANK[b.status] ?? 0) - (RANK[a.status] ?? 0) || at(b) - at(a) || b.seq - a.seq);
 }
+
+// Sub-agents: terminals an agent started with `hc run` (here or on another machine, e.g.
+// `hc run --on vm-ai`). Without a pane they aren't in agents(); they sit under their parent.
+// A worker's done is its parent's news, so it counts as idle; an error counts as blocked.
+const kidWord = (k, listed) => {
+  if (listed.has(k.address)) return listed.get(k.address);
+  return k.status === "error" ? "blocked" : k.status === "done" ? "idle" : (k.status ?? "idle");
+};
+// Live sub-agents of addr, depth first, each with its tree lines: one per level,
+// "├" or "└" at its own level, "│" or "" for the ancestors' levels.
+// A factory fleet's agents (docs/factory.md) start in tabs of their own, not as hc children,
+// so they carry a factory.fleet label naming their lead instead; they nest the same way.
+function subtree(all, addr, lead = []) {
+  const kids = all.filter((k) => (k.parent === addr || k.labels?.["factory.fleet"] === addr) && k.state === "live");
+  return kids.flatMap((k, i) => {
+    const last = i === kids.length - 1;
+    return [{ k, lines: [...lead, last ? "└" : "├"] }, ...subtree(all, k.address, [...lead, last ? "" : "│"])];
+  });
+}
+
+// One level of tree line in front of a 22px worker row. Each level is 20px wide; its line runs
+// at 12px, under the icon of the row above (cards and rows put their icon 12-13px in), and the
+// rows' 4px gap is bridged by starting 4px higher.
+function treeCell(line, color) {
+  const cell = div().relative().w(20).h(22).flex_none();
+  if (line === "│") return cell.child(div().absolute().left(12).top(-4).bottom(0).w(1).bg(color));
+  if (line === "├") return cell.child(div().absolute().left(12).top(-4).bottom(0).w(1).bg(color))
+    .child(div().absolute().left(12).top(10).w(8).h(1).bg(color));
+  if (line === "└") return cell.child(div().absolute().left(12).top(-4).w(8).h(15)
+    .border_l(1).border_b(1).rounded_bl(5).border_color(color));
+  return cell;
+}
+// The machine a terminal runs on, from its address ("vm-ai/t3"), or null for this computer.
+const machineOf = (addr) => (addr?.includes("/") ? addr.split("/")[0] : null);
 
 function duration(ms) {
   const m = Math.floor(ms / 60000);
@@ -155,6 +189,12 @@ export default class Spaces extends View {
     try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => this.refreshMachines(cx));
+    // terminals() changing (a worker starting, stopping or changing status) doesn't redraw the
+    // sidebar by itself; look every 2s and redraw only when the workers changed.
+    cx.timer.every(2000, (cx) => {
+      const sig = JSON.stringify((terminals() ?? []).filter((k) => k.parent).map((k) => [k.address, k.parent, k.state, k.status, k.name]));
+      if (sig !== this.workersSig) { this.workersSig = sig; cx.notify(); }
+    });
     // Refresh only when the refs could have changed (see `due`).
     cx.timer.every(250, (cx) => this.checkNew(cx));
     // When each agent last changed status, for the "4m" on its card (kept across restarts).
@@ -470,7 +510,7 @@ export default class Spaces extends View {
           .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }); }).child("⚠")))
         .when(!collapsed, el => el.child(icon))
         .when(collapsed, el => el.child(div().relative().flex_none().child(icon).when(Boolean(m), el => el.child(badge))))
-        .when(!collapsed, el => el.child(div().flex_1().truncate().when(Boolean(mc), el => el.font_semibold()).child(m ?? this.here))
+        .when(!collapsed, el => el.child(div().flex_1().truncate().when(Boolean(mc), el => el.font_semibold()).child(look?.label ?? m ?? this.here))
           .when(Boolean(look?.note), el => el.child(div().flex_none().text_color(t.dim).child(look.note)))
           .when(!connected && !rebuilt && !login, el => el.child(div().flex_none().child((machine?.state ?? "asleep").replace(/_/g, " "))))
           .when(rebuilt, el => el.child(h_flex().flex_none().gap(3).items_center()
@@ -549,7 +589,9 @@ export default class Spaces extends View {
     const color = colors[w.id] ?? "ansi6";
     const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
     const brand = tree ? null : brandFor(w.name, place(w, panes()), w.machine);
-    const mine = tree ? [] : agents().filter((a) => a.space === w.id);
+    const inSpace = tree ? [] : agents().filter((a) => a.space === w.id);
+    const nested = new Set(inSpace.flatMap((a) => subtree(this.terms ?? [], a.address).map((s) => s.k.address)));
+    const mine = inSpace.filter((a) => !nested.has(a.address));
     const tabIds = new Set((w.tabs ?? []).map((c) => c.id));
     const agentPanes = new Set(mine.map((a) => a.pane));
     const shells = tree ? [] : panes().filter((p) => p.terminal && tabIds.has(p.tab) && !agentPanes.has(p.pane) && !p.program?.agent);
@@ -629,11 +671,46 @@ export default class Spaces extends View {
   // The space's agents as little cards under its name: program icon, what it's on, status.
   // Click one to go to its pane; the press stays off the row, so it doesn't drag the space.
   cards(list, t, tint, shells = [], w = null) {
-    const sorted = sortAgents(list, this.changed);
+    const listed = this.listed ?? new Map();
+    const kidsOf = (a) => subtree(this.terms ?? [], a.address);
+    // An agent's place is its own status or its most urgent worker's (a worker's done is idle).
+    const eff = (a) => {
+      const words = [a.status, ...kidsOf(a).map(({ k }) => { const s = kidWord(k, listed); return s === "done" ? "idle" : s; })];
+      return words.reduce((best, s) => ((RANK[s] ?? 0) > (RANK[best] ?? 0) ? s : best), a.status);
+    };
+    const sorted = sortAgents(list.map((a) => ({ ...a, status: eff(a), own: a.status })), this.changed);
     const now = Date.now();
+    // A worker: indented under its lead, named, with the machine it runs on when that isn't
+    // this computer. Click opens its pane when it has one, else peeks at its terminal.
+    const sub = ({ k, lines }) => {
+      const st = kidWord(k, listed);
+      const where = machineOf(k.address);
+      const p = k.program;
+      // The agent's own icon (Claude Code, Codex, ...); a plain program gets the terminal glyph.
+      const own = p?.icon && !/\/(program|shell)\.svg$/.test(p.icon);
+      const pic = own ? (p.tint ? svg(p.icon).size(11).flex_none().text_color(t.muted) : image(p.icon).size(11).flex_none())
+        : svg("mods/workspace-chrome/terminal.svg").size(11).flex_none().text_color(t.dim);
+      const label = k.labels?.["factory.step"] || k.name || k.template || clean(k.title) || p?.name || k.address;
+      return h_flex().w_full().children(lines.map((l) => treeCell(l, t.dim + "99")))
+        .child(h_flex().id(`sub-${k.address}`).h(22).flex_1().min_w(0).px(7).gap(6).items_center().rounded(6)
+        .border(1).border_color(st === "blocked" ? t.blocked : tint + "26")
+        .text_size(11).text_color(st === "idle" ? t.dim : t.muted)
+        .cursor_pointer().hover((s) => s.bg(tint + "1f").text_color(t.foreground))
+        .tooltip(`${p?.name ?? "Worker"} · ${label}${where ? ` · on ${where}` : ""} · ${st}`)
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => { cx.stop_propagation(); listed.has(k.address) ? run("pane.focus", { terminal: k.address }) : run("terminal.peek", { terminal: k.address }); })
+        .when(Boolean(pic), (el) => el.child(pic))
+        .child(div().flex_1().min_w(0).truncate().child(label))
+        .when(Boolean(where), (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(where)))
+        .when(Boolean(this.changed[k.address]), (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(duration(now - this.changed[k.address].at))))
+        .child(cardStatus({ status: st }, t, null)));
+    };
+    const fleetOf = (a) => (this.terms ?? []).find((k) => k.address === a.address)?.labels?.["factory.lead"];
     const card = (a) => {
       const p = a.program;
       const label = cardLabel(a);
+      const fleet = fleetOf(a);
       const on = a.focused;
       const ink = on ? inkOn(tint) : null; // text on the solid brand fill
       const pic = !p?.icon ? null : p.tint ? svg(p.icon).size(12).flex_none().text_color(ink ?? t.foreground) : image(p.icon).size(12).flex_none();
@@ -650,8 +727,16 @@ export default class Spaces extends View {
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "pane", target: { pane: a.pane, terminal: a.address } } }); })
         .when(Boolean(pic), (el) => el.child(pic))
         .child(div().flex_1().min_w(0).truncate().child(label))
+        // A fleet's lead: the tag, and its Map (the factory mod, as a tab).
+        .when(Boolean(fleet), (el) => el
+          .child(div().flex_none().px(4).rounded(4).text_size(9).font_bold().bg(ink ? ink + "33" : tint + "33").text_color(ink ?? t.foreground).child("FLEET"))
+          .child(div().id(`fleet-map-${a.address}`).flex_none().size(16).flex().items_center().justify_center().rounded(4)
+            .tooltip("Open this fleet's map").hover((s) => s.bg(ink ? ink + "33" : tint + "33"))
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => { cx.stop_propagation(); run("tab.new", { name: `Map · ${label}`, mod: "factory", focus: true, props: { map: fleet } }); })
+            .child(svg("mods/factory/icons/flows.svg").size(11).text_color(ink ?? t.muted))))
         .when(Boolean(this.changed[a.address]), (el) => el.child(div().flex_none().text_size(10.5).text_color(ink ? ink + "b3" : t.dim).child(duration(now - this.changed[a.address].at))))
-        .child(cardStatus(a, t, ink));
+        .child(cardStatus({ status: a.own ?? a.status }, t, ink));
     };
     // Segments like the old Agents panel: Needs you, Done, Working, Idle, each with its count.
     const SEGMENTS = [["blocked", "Needs you"], ["done", "Done"], ["working", "Working"], ["idle", "Idle"]];
@@ -675,12 +760,13 @@ export default class Spaces extends View {
         .child(svg("mods/workspace-chrome/terminal.svg").size(12).flex_none().text_color(ink ?? t.dim))
         .child(div().flex_1().min_w(0).truncate().child(label));
     };
-    const groups = SEGMENTS.filter(([s]) => of(s).length).map(([s, label]) => [label, s === "idle" ? t.dim : t[s] ?? t.dim, of(s).map(card)]);
-    if (shells.length) groups.push(["Terminals", t.dim, shells.map(shellCard)]);
-    return v_flex().gap(4).children(groups.flatMap(([label, color, rows], i) => [
+    const groups = SEGMENTS.filter(([s]) => of(s).length).map(([s, label]) => [label, s === "idle" ? t.dim : t[s] ?? t.dim, of(s).flatMap((a) => [card(a), ...kidsOf(a).map(sub)]), of(s).length]);
+    if (shells.length) groups.push(["Terminals", t.dim, shells.map(shellCard), shells.length]);
+    // The count is the segment's agents; their workers are rows under them, not counted.
+    return v_flex().gap(4).children(groups.flatMap(([label, color, rows, count], i) => [
       h_flex().h(18).px(2).gap(5).items_center().when(i > 0, (el) => el.mt(4)).text_size(10.5).font_medium()
         .child(div().text_color(color).child(label))
-        .child(div().text_color(t.dim).child(String(rows.length))),
+        .child(div().text_color(t.dim).child(String(count))),
       ...rows,
     ]));
   }
@@ -753,10 +839,11 @@ export default class Spaces extends View {
     const icon = (a) => a.tint ? svg(a.icon).size(14).text_color(t.foreground) : image(a.icon).size(14);
     return v_flex().w_full().bg(t.popover).p(5).text_size(12.8).id("add-menu").track_focus(this.handle)
       .child(div().px(9).pt(4).pb(4).text_size(11).text_color(t.dim).truncate().child(`New in ${s?.name ?? "project"}`))
-      // A piece of factory work (docs/factory.md): a Claude dispatcher that asks what to build.
-      .child(row("add-work", svg("mods/factory/factory.svg").size(14).text_color(t.foreground), "New piece of work", {
-        name: "Dispatcher", argv: ["claude", "--permission-mode", "auto"],
-        task: `You are the factory dispatcher for the ${s?.name ?? "current"} project (Herdr space "${s?.name ?? ""}"). Use the factory skill: find the project file whose space is "${s?.name ?? ""}" (if none fits, say so and offer to write one), then ask Kyle what he wants built, and plan it.`,
+      // A fleet (docs/factory.md): one Claude session that plans a piece of work with Kyle, then
+      // leads it; the agents it starts nest under it.
+      .child(row("add-work", svg("mods/factory/factory.svg").size(14).text_color(t.foreground), "New fleet", {
+        name: "Fleet", argv: ["claude", "--permission-mode", "auto"],
+        task: `You are a new fleet for the ${s?.name ?? "current"} project (Herdr space "${s?.name ?? ""}"). Use the factory skill: find the project file whose space is "${s?.name ?? ""}" (if none fits, say so and offer to write one), ask Kyle what he wants built, plan it, and lead it once he approves.`,
       }))
       .child(div().h(1).mx(4).my(4).bg(t.border))
       .children(this.agentChoices.map((a) => row(`add-${a.key}`, icon(a), a.name, { name: a.name, argv: a.run })))
@@ -767,7 +854,10 @@ export default class Spaces extends View {
     if (this.addFor) return this.addMenu();
     const t = theme();
     const all = agents();
-    this.track(all, Date.now());
+    this.terms = terminals() ?? [];
+    this.listed = new Map(all.map((a) => [a.address, a.status]));
+    this.track([...all, ...this.terms.filter((k) => k.parent && k.state === "live" && !this.listed.has(k.address))
+      .map((k) => ({ address: k.address, status: kidWord(k, this.listed) }))], Date.now());
     // agent.next / agent.prev follow the cards: project order, then each project's card order.
     setAgentOrder(spaces().flatMap((p) => sortAgents(all.filter((a) => a.space === p.id), this.changed)).map((a) => a.address));
     const collapsed = narrow();

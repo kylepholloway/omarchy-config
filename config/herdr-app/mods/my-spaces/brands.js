@@ -57,10 +57,11 @@ export function brandFor(name, folder, machine = null) {
 export const logoPath = (b) => DIR + b.logo;
 
 // Kyle's other machines (the names `hc machine ls` shows) and how the sidebar marks them:
-// `note` after the name; an optional `color` (hex or theme token) tints its icon, name and card
+// `label` is the header's name (the machine's own name otherwise), `note` optional text after it,
+// and an optional `color` (hex or theme token) tints its icon, name and card
 // border. Left out, the card uses the theme's border like this computer's.
 export const REMOTES = {
-  "vm-ai": { note: "home server" },
+  "vm-ai": { label: "Homelab" },
 };
 
 export const remoteFor = (name) => (name ? REMOTES[name] ?? null : null);
