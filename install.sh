@@ -45,10 +45,29 @@ link() {
   ln -s "$src" "$dest"
 }
 
+# place <source-file> <dest-path>: copy, for files the app must own (see below).
+# Replaces a missing file or an old symlink; never overwrites a real file, since
+# the live copy is where edits happen.
+place() {
+  local src=$1 dest=$2
+  mkdir -p "$(dirname "$dest")"
+  [[ -L $dest ]] && rm -f "$dest"
+  [[ -e $dest ]] && return 0
+  cp -p "$src" "$dest"
+}
+
 # ---------------------------------------------------------------- config
+# Herdr desktop (config/herdr-app) gets copies, not links: it refuses mod imports
+# whose real path leaves its folder, misses hot reloads through links, and rewrites
+# its own layout and settings files. See docs/herdr-app.md.
 say "Linking ~/.config"
 while IFS= read -r -d '' f; do
-  link "$f" "$HOME/.config/${f#"$REPO/config/"}"
+  rel=${f#"$REPO/config/"}
+  if [[ $rel == herdr-app/* ]]; then
+    place "$f" "$HOME/.config/$rel"
+  else
+    link "$f" "$HOME/.config/$rel"
+  fi
 done < <(find "$REPO/config" -type f -print0)
 
 if [[ -d "$REPO/local/icons" ]]; then

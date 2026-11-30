@@ -18,6 +18,16 @@ export const BRANDS = [
   { name: "Omarchy", also: ["~"], logo: "omarchy.png", color: "#9ECE6A", folder: null, match: ["omarchy"] },
 ];
 
+// Kyle's computers: short hostname (`hostname -s`, lowercase) -> the name the sidebar's
+// machine header shows for this computer. Herdr has no account; each computer names the
+// machines it adds (`hc machine add <ssh host> --name Omarchy`), so use the same names there.
+export const MACHINES = {
+  omarchy: "Omarchy",
+};
+
+// The display name for a hostname, or null to keep "This computer".
+export const machineLabel = (host) => MACHINES[(host ?? "").toLowerCase()] ?? null;
+
 const DIR = "mods/my-spaces/brands/";
 
 // The brand for a space name and (optionally) a live folder, or null.

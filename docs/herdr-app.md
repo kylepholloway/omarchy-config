@@ -72,22 +72,53 @@ project's coding agents as cards. It replaces Herdr's separate Agents panel.
 - **Both are copies, not symlinks.** Herdr's hot reload does not see edits made through a
   symlinked mod folder (tested November 17, 2026: the change only showed after replacing
   the link), and Herdr rewrites layout files itself (a theme pick, for example), which would
-  replace a symlink with a plain file. Edit the live files, then copy them back:
+  replace a symlink with a plain file. Symlinked mod files also stop the mod loading: Herdr
+  refuses an import whose real path leaves its folder ("module `./brands.js` resolves outside
+  the application directory", November 30, 2026). `install.sh` therefore copies everything
+  under `config/herdr-app/`, replacing old links but never a real file; on other computers
+  use `scripts/herdr-sync.sh pull`. Edit the live files,
+  then copy them back:
 
 ```sh
-for m in my-spaces Home my-tabs my-toast; do rsync -a --exclude gpui-kit.d.ts --exclude jsconfig.json --exclude __pycache__ ~/.config/herdr-app/mods/$m/ ~/Work/Personal/omarchy-config/config/herdr-app/mods/$m/; done
-cp ~/.config/herdr-app/layouts/brands.json ~/Work/Personal/omarchy-config/config/herdr-app/layouts/
+~/Work/Personal/omarchy-config/scripts/herdr-sync.sh push
 ```
 - Theme colors come from the Omarchy `50-herdr-desktop` hook (see the README), not from
   these files.
 
 ## Restore on a new machine
 
+The same steps on every computer (Omarchy, the MacBook Pro, the home server). On Omarchy,
+`install.sh` also places these files.
+
 ```sh
-for m in my-spaces Home my-tabs my-toast; do rsync -a ~/Work/Personal/omarchy-config/config/herdr-app/mods/$m/ ~/.config/herdr-app/mods/$m/; herdr-app check ~/.config/herdr-app/mods/$m; done
-cp ~/Work/Personal/omarchy-config/config/herdr-app/layouts/brands.json ~/.config/herdr-app/layouts/
+git -C ~/Work/Personal/omarchy-config pull
+~/Work/Personal/omarchy-config/scripts/herdr-sync.sh pull
 herdr-app do layout.switch --name brands
 ```
+
+`herdr-sync.sh` copies the four mods, `layouts/brands.json`, `keys.json` and
+`settings.json`. The rest of `~/.config/herdr-app` is shipped by Herdr or belongs to one
+computer (`shared.json` and `data/` hold that computer's space ids), so it stays out.
+
+## Machines
+
+Herdr has no account. Each computer keeps its own list of the machines it reaches over
+ssh, and names them itself, so give every machine the same name everywhere:
+
+| Machine | Hostname | Name in Herdr |
+|---|---|---|
+| This Omarchy desktop | `omarchy` | Omarchy |
+
+On the other computers, add this one with that name (the ssh target must reach it, for
+example over NetBird):
+
+```sh
+hc machine add kyle@omarchy --name Omarchy
+```
+
+The sidebar calls the local computer by its name from `MACHINES` in
+`mods/my-spaces/brands.js` (looked up by `hostname -s`), or "This computer" when it isn't
+listed. Add the MacBook Pro and the home server there once their hostnames are known.
 
 Spaces and tabs live in herdr-core, not in files. Name each project space explicitly
 (`herdr-app do space.rename --id <space id> --name Archway`): an unnamed space is named
