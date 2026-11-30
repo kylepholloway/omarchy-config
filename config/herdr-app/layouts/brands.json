@@ -65,37 +65,15 @@
       "type": "column",
       "children": [
         {
-          "id": "tabs-row",
-          "type": "row",
+          "id": "tabs",
+          "type": "block",
+          "content": {
+            "mod": "my-tabs"
+          },
+          "window_drag": true,
           "size": {
             "px": 42
-          },
-          "children": [
-            {
-              "id": "tabs",
-              "type": "block",
-              "content": {
-                "mod": "my-tabs"
-              },
-              "window_drag": true,
-              "size": {
-                "weight": 1
-              }
-            },
-            {
-              "id": "skillshare-toggle",
-              "type": "block",
-              "content": {
-                "mod": "skillshare",
-                "props": {
-                  "role": "toggle"
-                }
-              },
-              "size": {
-                "px": 118
-              }
-            }
-          ]
+          }
         },
         {
           "id": "work-body",

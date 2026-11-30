@@ -27,7 +27,7 @@ Today: `context7-mcp`, `find-skills` and `skillshare` (Skillshare's own, so agen
 - **Commit** like any other change in this repo. Don't use the panel's Source → "Commit and
   push" or "Sync both ways": the source sits inside this repo, so those would commit the
   whole repo.
-- **The Herdr panel:** the skillshare button at the right of the top bar. It shows what needs a
+- **The Herdr panel:** **Skills** at the right of the top bar, beside Files and Changes. It shows what needs a
   sync or an update and can update, disable, uninstall and hand a skill to the focused agent
   for an audit.
 
@@ -51,6 +51,7 @@ design.
 `mods/skillshare` is installed and updated by Skillshare (`skillshare plugin update skillshare
 -g`, or the panel's own Update panel button), not copied by `herdr-sync.sh`. Skillshare can't
 place it in the Brands layout by itself (our sidebar and tab bar are custom), so
-`layouts/brands.json` carries its two nodes, per its recipe: `skillshare-toggle` beside the
-tab bar (inside a `tabs-row` row) and the `skillshare-panel` column beside the work area,
-outside the Files/Changes `panel` stack.
+`layouts/brands.json` carries its `skillshare-panel` column beside the work area, outside the
+Files/Changes `panel` stack, per its recipe. Its own "skillshare" toggle isn't used:
+`my-tabs` draws a **Skills** button in the Files/Changes style (`skills.svg`, Lucide's
+book-open) that runs `layout.toggle` on `skillshare-panel`, so Skillshare's updates can't undo it.

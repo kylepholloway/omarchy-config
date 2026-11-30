@@ -148,6 +148,15 @@ export default class Tabs extends View {
           else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
         }).child(svg(icon).size(14)).child(label);
     };
+    // Skills: the Skillshare panel (docs/skills.md), styled like Files and Changes. Skillshare's
+    // own toggle isn't in the layout; this one shows and hides the same "skillshare-panel" node.
+    const skills = find(root, "skillshare-panel");
+    const skillsOn = skills && !skills.hidden;
+    const skillsButton = h_flex().id("panel-skills").h(26).px(8).gap(5).flex_none().items_center().rounded(6)
+      .text_size(12).bg(skillsOn ? t.selected : t.chrome).text_color(skillsOn ? t.foreground : t.muted)
+      .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
+      .on_click(() => run("layout.toggle", { id: "skillshare-panel" }))
+      .child(svg("mods/my-tabs/skills.svg").size(14)).child("Skills");
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => this.wheel(e))
@@ -156,6 +165,7 @@ export default class Tabs extends View {
       .child(div().flex_1().min_w(0).h_full())
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
+      .when(Boolean(skills), el => el.child(skillsButton))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/my-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/my-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/my-tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
