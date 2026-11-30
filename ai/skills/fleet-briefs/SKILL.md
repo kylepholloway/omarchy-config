@@ -54,6 +54,14 @@ The design question in one sentence, the options seen so far, the record, and th
 that constrain it. Ask for `RULING:` and what would prove it. Then apply it, re-scope, or
 take it to Kyle.
 
+## Every brief ends the same way
+
+Every agent ends its result with a `Brief:` line saying what was wrong or missing in its brief
+(the factory rules ask for it). Read it every time. A recurring complaint ("didn't say the gate
+commands", "the contract path was wrong") is a fix to this skill or to the project file, not a
+one-off. This is the Archway fleet's rule: asking "what is wrong in this brief" paid off nearly
+every time.
+
 ## Before you launch
 
 - The station runs on the right model (the tool refuses a same-model review).

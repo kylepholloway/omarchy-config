@@ -57,5 +57,8 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
 - **His answers go back** with `$F answer <work> <n> "<answer>"` for a lead's question (it
   sends it to the lead's session and clears the Inbox item), or `hc send <lead terminal>
   "<message>"` for anything else. The lead's terminal is `lead` in `$F board`.
+- **Lessons:** when a fleet finishes (or a lead flags one), read its `lessons.md` and bring Kyle
+  the ones that name a role, skill or flow to change, with the change you'd make. On his OK, edit
+  it in omarchy-config `ai/` and commit; that's how the library improves.
 - **Changes of plan** (re-scope, stop a lane, add one): tell the lead; it changes its state.
   Never start or stop agents yourself.

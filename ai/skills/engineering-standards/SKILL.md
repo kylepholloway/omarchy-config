@@ -24,6 +24,24 @@ Kyle's approach to code, for every project. A project's own docs (its `CLAUDE.md
 - **No future-proofing without a written requirement.** Three similar lines beat a premature
   abstraction; an interface with one implementation is usually noise.
 
+## Errors, configuration and observability
+
+- **Fail loudly at the edge, handle deliberately inside.** Validate at boundaries and return a
+  clear error; inside, let unexpected errors propagate to one place that logs and reports them.
+  Never swallow an error to make something "work".
+- **Configuration from the environment, validated at startup** in one module; no reads of
+  environment variables scattered through the code; no secrets in config files committed.
+- **Logs are structured and useful:** what happened, the identifiers needed to trace it (request,
+  tenant, job), and never secrets or personal data. A failure that matters is visible: a status, a
+  log line at the right level, a metric where the project has them.
+
+## Performance, by default
+
+- No N+1 query loops; batch or join. No unbounded reads: paginate lists, cap batch sizes.
+- Do expensive work once: cache where the data is stable and the project already caches, and say
+  where the cache is invalidated.
+- Measure before optimizing, and say what you measured.
+
 ## Design system first
 
 UI uses the project's design system: its components and tokens, never hardcoded colors,

@@ -31,6 +31,23 @@ its compliance needs), named in your brief, adds to this and wins where it says 
 6. **Status and permission enums** are checked at every gate that depends on them, including
    the ones added later.
 
+## Browsers, sessions and abuse
+
+- **CSRF:** cookie-authenticated writes need a CSRF defense (SameSite cookies plus a token or an
+  origin check); never change state on GET.
+- **Cookies** carrying sessions are `Secure`, `HttpOnly` and `SameSite`; sessions expire and can
+  be revoked; sign-out invalidates server-side.
+- **Redirects and requests:** no open redirects (allow-list targets); a server fetching a
+  user-supplied URL blocks internal addresses and metadata endpoints (SSRF).
+- **CORS** stays narrow: named origins, never `*` with credentials.
+- **Rate limits or quotas** on sign-in, sign-up, password reset, invites, search and anything
+  expensive or enumerable; responses don't reveal whether an account exists.
+- **Crypto:** use the platform's vetted libraries; never roll your own; passwords hashed with a
+  slow hash (argon2, bcrypt, scrypt); compare secrets in constant time; random values from a
+  cryptographic source.
+- **Uploads:** size and type limits, stored outside the web root or in object storage, served with
+  safe content types; never executed or rendered as HTML.
+
 ## Infrastructure and dependencies
 
 - **Least privilege:** tokens, service roles, CI permissions and network egress as narrow as

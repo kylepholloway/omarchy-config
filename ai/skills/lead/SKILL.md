@@ -45,6 +45,14 @@ Every check-in (wake every 10 to 15 minutes while lanes run; use your scheduler 
 5. Before a worktree is needed: `$F worktree <work> <lane>` (a branch `factory/<id>/<lane>`
    from the repo's base).
 
+## Getting better
+
+Keep `lessons.md` in the work folder: what went wrong, and the rule that came out of it. Read
+every result's `Brief:` line. When a lesson would have been prevented by a role, a skill or a flow
+(a review that should have caught it, a builder that kept repeating it, a station that should
+exist), say so in `lessons.md` and in your final summary, naming the file to change; Dispatch
+brings it to Kyle. The library only gets better through these.
+
 ## Asking Kyle
 
 `$F ask <work> "<the exact question, with your recommendation>" --lane <lane>`. It shows in his
