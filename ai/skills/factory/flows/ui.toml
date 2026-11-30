@@ -10,32 +10,37 @@ max_fix_rounds = 3
 id = "build"
 role = "builder"
 lens = "UI: build only from the spec or mockup the brief links, with the design system's components and tokens, never hardcoded values. Cover empty, loading, error and long-content states, keyboard use and focus."
-skills = ["context7-mcp", "house-style"]
+skills = ["engineering-standards", "testing-discipline", "house-style", "context7-mcp"]
 
 [[steps]]
 id = "design"
 role = "design-reviewer"
 review = true
+skills = ["engineering-standards"]
 
 [[steps]]
 id = "qa"
 role = "qa"
 review = true
 min_size = "standard"
+skills = ["testing-discipline"]
 
 [[steps]]
 id = "review"
 role = "reviewer"
 review = true
+skills = ["engineering-standards"]
 
 [[steps]]
 id = "architect"
 role = "architect"
 review = true
 min_size = "high"
+skills = ["engineering-standards"]
 
 [[steps]]
 id = "security"
 role = "security"
 review = true
 min_size = "standard"
+skills = ["security-practice"]

@@ -12,6 +12,9 @@ The lead (a Claude session) decides; this tool does the bookkeeping and the laun
   factory worktree <work> <lane>               a git worktree and branch for the lane
   factory launch <work> <lane> --brief FILE    start the lane's next step as a Herdr agent
            [--step ID] [--cwd DIR]             (the cross-model rule is enforced here)
+  factory lead <work>                          start the fleet's lead session (after approval)
+  factory ask <work> <question> [--lane L]     the lead asks Kyle (his Inbox)
+  factory answer <work> <n> <answer>           Dispatch sends Kyle's answer to the lead
   factory log <work> <text>                    add a newest-first line to log.md
   factory board                                every piece of work as JSON (the Herdr panel)
   factory flows | flow-save <name> <steps>     list flows as JSON | write one (the panel's Flows tab)
@@ -698,6 +701,11 @@ def inbox(works):
         if w["status"] == "planning" and (Path(w["plan"])).exists():
             items.append({"kind": "plan", "rank": 3, "work": ref, "title": f"Plan to approve: {w['title']}",
                           "detail": f"{w['project']} · {w['size']} · {w['planned']} lane{'' if w['planned'] == 1 else 's'}", "open": w["plan"]})
+        qfile = Path(w["path"]) / "questions.json"
+        for q in (json.loads(qfile.read_text()) if qfile.exists() else []):
+            if not q.get("answer"):
+                items.append({"kind": "question", "rank": 0, "work": ref, "lane": q.get("lane"), "n": q["n"],
+                              "title": q["question"], "detail": f"{w['title']} · question #{q['n']} from the lead"})
         for l in w["lanes"]:
             lane_path = Path(w["path"]) / "lanes" / l["id"] / "results"
             for s in l["steps"]:
@@ -778,6 +786,58 @@ def cmd_flow_save(a):
     print(f"saved flows/{a.name}.toml ({len(steps)} steps)")
 
 
+def cmd_lead(a):
+    """Start the fleet's lead: a Claude session that runs the approved work to done (the lead skill).
+    Today it starts in the project's Herdr space here; with remote launch it starts on the lab."""
+    w = find_work(a.work)
+    st = work_state(w)
+    if st["status"] == "planning":
+        die("approve the plan first (factory approve)")
+    p = project(st["project"])
+    ref = f"{w.parent.name}/{w.name}"
+    task = (f"You are the lead of factory fleet {ref}. Use the lead skill: run `factory status {ref}`, then "
+            f"carry the work to done, checking in every 10 to 15 minutes. Questions for Kyle go in the work "
+            f"folder as Needs Kyle; his answers arrive here as messages.")
+    m = models()["claude"]
+    r = herdr("tab.new", {"space": space_id(p["space"]), "name": f"Lead · {w.name}", "folder": str(p["root"]),
+                          "argv": list(m["writes"]), "task": task, "focus": False})
+    lead = r.get("terminal")
+    if st.get("lead") and st["lead"] != lead:
+        label(st["lead"], **{"factory.lead": ""})  # the dispatch session hands the tag over
+    st["lead"] = lead
+    write_json(w / "state.json", st)
+    label(lead, **{"factory.lead": ref})
+    log(w, f"lead started in {lead}")
+    print(f"lead for {ref}: {lead}")
+    if lead:
+        clear_gates(lead)
+
+
+def cmd_ask(a):
+    """The lead asks Kyle something: it lands in his Inbox; Dispatch brings the answer back."""
+    w = find_work(a.work)
+    qs = read_json(w / "questions.json") if (w / "questions.json").exists() else []
+    qs.append({"n": len(qs) + 1, "lane": a.lane, "question": " ".join(a.question), "asked": now(), "answer": None})
+    write_json(w / "questions.json", qs)
+    log(w, f"asked Kyle #{len(qs)}: {' '.join(a.question)[:80]}")
+    print(f"question #{len(qs)} is in Kyle's Inbox")
+
+
+def cmd_answer(a):
+    """Dispatch records Kyle's answer and sends it to the fleet's lead."""
+    w = find_work(a.work)
+    qs = read_json(w / "questions.json") if (w / "questions.json").exists() else []
+    q = next((q for q in qs if q["n"] == a.n), None) or die(f"no question #{a.n} in {w.name}")
+    q.update(answer=" ".join(a.answer), answered=now())
+    write_json(w / "questions.json", qs)
+    st = work_state(w)
+    text = f"Kyle answers question #{q['n']} ({q['question'][:80]}): {q['answer']}"
+    if st.get("lead"):
+        subprocess.run(["hc", "send", st["lead"], text], capture_output=True, timeout=30)
+    log(w, f"Kyle answered #{q['n']}")
+    print(f"answer sent to the lead ({st.get('lead') or 'no lead running: it reads questions.json'})")
+
+
 def cmd_log(a):
     w = find_work(a.work)
     log(w, " ".join(a.text))
@@ -802,6 +862,9 @@ def main():
     s.add_argument("--max-fix-rounds", type=int, default=3); s.add_argument("--used-for", default=None)
     s.add_argument("--builds-with", choices=list(OTHER), default=None); s.set_defaults(f=cmd_flow_save)
 
+    s = sub.add_parser("lead"); s.add_argument("work"); s.set_defaults(f=cmd_lead)
+    s = sub.add_parser("ask"); s.add_argument("work"); s.add_argument("question", nargs="+"); s.add_argument("--lane"); s.set_defaults(f=cmd_ask)
+    s = sub.add_parser("answer"); s.add_argument("work"); s.add_argument("n", type=int); s.add_argument("answer", nargs="+"); s.set_defaults(f=cmd_answer)
     s = sub.add_parser("log"); s.add_argument("work"); s.add_argument("text", nargs="+"); s.set_defaults(f=cmd_log)
     a = ap.parse_args()
     WORK.mkdir(parents=True, exist_ok=True)

@@ -1,7 +1,6 @@
 # The docs flow: one kind of work. The dispatcher routes a task's parts to the flow whose
 # `used_for` fits. The build station's model builds; every review runs on the other model.
-# min_size: a station runs only for lanes at least that big (small, standard, high), so one
-# flow scales from a quick fix to a risky change (the Archway fleet's review tiers).
+# Last edited in Herdr's Factory panel, 2026-11-30.
 name = "docs"
 used_for = "plans, specs, decisions, runbooks, READMEs"
 builds_with = "claude"
@@ -17,3 +16,4 @@ skills = ["house-style"]
 id = "review"
 role = "reviewer"
 review = true
+skills = ["engineering-standards"]

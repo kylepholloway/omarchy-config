@@ -843,7 +843,7 @@ export default class Spaces extends View {
       // leads it; the agents it starts nest under it.
       .child(row("add-work", svg("mods/factory/factory.svg").size(14).text_color(t.foreground), "New fleet", {
         name: "Fleet", argv: ["claude", "--permission-mode", "auto"],
-        task: `You are a new fleet for the ${s?.name ?? "current"} project (Herdr space "${s?.name ?? ""}"). Use the factory skill: find the project file whose space is "${s?.name ?? ""}" (if none fits, say so and offer to write one), ask Kyle what he wants built, plan it, and lead it once he approves.`,
+        task: `Kyle wants a new fleet in the ${s?.name ?? "current"} project (Herdr space "${s?.name ?? ""}"). Use the dispatch skill: find the project file whose space is "${s?.name ?? ""}" (if none fits, say so and offer to write one), ask Kyle what he wants built, plan it with him, and start its lead once he approves.`,
       }))
       .child(div().h(1).mx(4).my(4).bg(t.border))
       .children(this.agentChoices.map((a) => row(`add-${a.key}`, icon(a), a.name, { name: a.name, argv: a.run })))

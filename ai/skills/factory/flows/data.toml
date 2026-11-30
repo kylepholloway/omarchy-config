@@ -1,7 +1,6 @@
 # The data flow: one kind of work. The dispatcher routes a task's parts to the flow whose
 # `used_for` fits. The build station's model builds; every review runs on the other model.
-# min_size: a station runs only for lanes at least that big (small, standard, high), so one
-# flow scales from a quick fix to a risky change (the Archway fleet's review tiers).
+# Last edited in Herdr's Factory panel, 2026-11-30.
 name = "data"
 used_for = "schemas, migrations, queries, event pipelines, warehouses (Postgres, ClickHouse, Kafka)"
 builds_with = "codex"
@@ -11,25 +10,29 @@ max_fix_rounds = 3
 id = "build"
 role = "builder"
 lens = "Data: migrations are files, never applied; each states whether it is reversible. Every new table gets its access rules. Pipelines are idempotent and replay-safe."
-skills = ["context7-mcp", "house-style"]
+skills = ["engineering-standards", "testing-discipline", "house-style", "context7-mcp"]
 
 [[steps]]
 id = "data"
 role = "data-reviewer"
 review = true
+skills = ["engineering-standards", "security-practice"]
 
 [[steps]]
 id = "review"
 role = "reviewer"
 review = true
+skills = ["engineering-standards"]
 
 [[steps]]
 id = "architect"
 role = "architect"
 review = true
 min_size = "high"
+skills = ["engineering-standards"]
 
 [[steps]]
 id = "security"
 role = "security"
 review = true
+skills = ["security-practice"]

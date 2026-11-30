@@ -468,7 +468,7 @@ export default class Factory extends View {
     const note = this.changes.value().trim();
     if (kind === "changes" && !note) return;
     const text = kind === "approve"
-      ? `Kyle approved the plan for ${work} in the Plan view. Run factory approve ${work} and carry on as the dispatcher.`
+      ? `Kyle approved the plan for ${work} in the Plan view. Run factory approve ${work}, make the tickets if the project has a tracker, then factory lead ${work} to start its lead.`
       : `Kyle asks for changes to the plan for ${work} (from the Plan view): ${note}. Revise plan.toml, then run factory review ${work} again.`;
     cx.spawn(async (cx) => {
       let r;
