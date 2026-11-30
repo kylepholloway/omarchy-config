@@ -1,5 +1,5 @@
 // A project's Home tab: logo and name, quick starts, recent Claude sessions to resume,
-// its repos' git state and open pull requests, and its Paperclip link.
+// its repos' git state and and open pull requests.
 // It is a mod pane, so it never exits: the tab keeps the project (space) open even
 // after every terminal in it has closed. Props: { space, folder, repos?, exact? }
 //   repos: where to look for git repos (default: folder)
@@ -211,9 +211,7 @@ export default class ProjectHome extends View {
           .child(div().text_color(busy ? color : t.dim).child(busy || "no agents running"))))
       .child(h_flex().gap(8).flex_wrap()
         .child(this.button("claude", "square-pen", "New Claude Code", color, t, () => start(["claude"])))
-        .child(this.button("shell", "terminal", "Terminal", color, t, () => start(null)))
-        .when(Boolean(brand.paperclip), (el) => el.child(this.button("paperclip", "layers", "Paperclip", color, t,
-          () => exec("xdg-open", [brand.paperclip])))));
+        .child(this.button("shell", "terminal", "Terminal", color, t, () => start(null))));
 
     const left = v_flex().gap(18).min_w(0).child(this.sessions(t, color, id, live)).child(this.notesBox(t, color));
     const right = v_flex().gap(18).min_w(0).child(this.repos(t, color, id)).child(this.prs(t, color));

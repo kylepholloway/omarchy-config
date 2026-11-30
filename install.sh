@@ -63,7 +63,9 @@ place() {
 say "Linking ~/.config"
 while IFS= read -r -d '' f; do
   rel=${f#"$REPO/config/"}
-  if [[ $rel == herdr-app/* ]]; then
+  if [[ $rel == herdr-app/keys.mac.json ]]; then
+    continue  # the Mac's shortcuts; scripts/herdr-sync.sh places them there
+  elif [[ $rel == herdr-app/* ]]; then
     place "$f" "$HOME/.config/$rel"
   else
     link "$f" "$HOME/.config/$rel"

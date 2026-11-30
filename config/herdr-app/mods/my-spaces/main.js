@@ -513,8 +513,7 @@ export default class Spaces extends View {
     const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
     const brand = tree ? null : brandFor(w.name, place(w, panes()));
     const mine = tree ? [] : agents().filter((a) => a.space === w.id);
-    const pc = tree ? null : brand?.paperclip ?? null;
-    const tall = mine.length > 0 || Boolean(pc);
+    const tall = mine.length > 0;
     // The project's color: its brand's primary, else its letter tile's. Alpha suffixes need #rrggbb.
     const tint = /^#[0-9a-f]{6}$/i.test(brand?.color ?? "") ? brand.color : /^#[0-9a-f]{6}$/i.test(fill ?? "") ? fill : t.accent.slice(0, 7);
     return v_flex()
@@ -570,8 +569,7 @@ export default class Spaces extends View {
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
           .when(mine.length > 0, (el) => el.child(counts(mine, t))),
       )
-      .when(mine.length > 0, (el) => el.child(this.cards(mine, t, tint)))
-      .when(Boolean(pc), (el) => el.child(this.paperclip(pc, t, tint)));
+      .when(mine.length > 0, (el) => el.child(this.cards(mine, t, tint)));
   }
 
   // The space's agents as little cards under its name: program icon, what it's on, status.
@@ -624,20 +622,6 @@ export default class Spaces extends View {
       .on_click(() => run("space.select", { id: w.id }))
       .child(div().text_color(w.active ? t.foreground : t.muted).child(String(i + 1)))
       .child(div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
-  }
-
-  // A link to the project's Paperclip company (its issue prefix and issues page).
-  // Link only, on purpose: live counts would need server keys (closed holloway-network PR #203).
-  paperclip(url, t, tint) {
-    const prefix = url.split("/").at(-2);
-    return h_flex().id(`pc-${prefix}`).h(22).px(6).gap(7).items_center().rounded(6).text_size(11).text_color(t.dim)
-      .cursor_pointer().hover((s) => s.bg(tint + "1f").text_color(t.foreground)).tooltip(url)
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => { cx.stop_propagation(); exec("xdg-open", [url]); })
-      .child(svg("mods/workspace-chrome/layers.svg").size(11).flex_none())
-      .child(div().flex_none().font_semibold().child(prefix))
-      .child(div().truncate().child("Open in Paperclip"));
   }
 
   syncRounding(cx) {
@@ -694,7 +678,7 @@ export default class Spaces extends View {
     const ps = panes();
     // Each space's brand for other mods (project-home), which can't import brands.js.
     const info = Object.fromEntries(sp.map((p) => [p.id, brandFor(p.name, place(p, ps))]).filter(([, b]) => b)
-      .map(([id, b]) => [id, { name: b.name, logo: b.logo ? logoPath(b) : null, color: b.color ?? null, paperclip: b.paperclip ?? null }]));
+      .map(([id, b]) => [id, { name: b.name, logo: b.logo ? logoPath(b) : null, color: b.color ?? null }]));
     if (JSON.stringify(info) !== JSON.stringify(shared("brand.info") ?? {})) setShared("brand.info", info);
     // The OS window title names the project, for Omarchy's window switcher: "Archway · Herdr".
     const title = sp.find((p) => p.active)?.name;

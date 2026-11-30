@@ -4,18 +4,20 @@
 // `color` is the brand's primary (from its repo's tokens/logo); it outlines the
 // selected project and its agent cards. Logos live next to this file in brands/ (72px rounded PNG tiles).
 // Anything that matches nothing (or has no logo) keeps Herdr's colored letter tile.
-// `paperclip`: the company's issues page; the project gets a link line to it (no polling, no keys).
 
 export const BRANDS = [
-  { name: "Holloway Network", logo: "holloway.png", color: "#F7A26A", folder: "Work/Holloway Network", match: ["holloway", "family-cookbook", "deploy-session"], paperclip: "https://agents.holloway.network/HOL/issues" },
-  { name: "Archway", logo: "archway.png", color: "#6B8AFD", folder: "Work/Archway", match: ["archway"], paperclip: "https://agents.holloway.network/ARC/issues" },
-  { name: "Rockefeller", logo: "rockefeller.png", color: "#47A664", folder: "Work/Rockefeller", match: ["rockefeller"], paperclip: "https://h2d.holloway.network/ROC/issues" },
+  { name: "Holloway Network", logo: "holloway.png", color: "#F7A26A", folder: "Work/Holloway Network", match: ["holloway", "family-cookbook", "deploy-session"] },
+  { name: "Archway", logo: "archway.png", color: "#6B8AFD", folder: "Work/Archway", match: ["archway"] },
+  { name: "Rockefeller", logo: "rockefeller.png", color: "#47A664", folder: "Work/Rockefeller", match: ["rockefeller"] },
   { name: "Nessi", logo: "nessi.png", color: "#6BAD99", folder: "Work/Nessi", match: ["nessi"] },
   { name: "SoCo", logo: "soco.png", color: "#CC3333", folder: "Work/SoCo", match: ["soco"] },
   { name: "Personal", logo: "personal.png", color: "#FF6A00", folder: "Work/Personal", match: ["ai-rag-portfolio", "portfolio", "kph"] },
   // The all-purpose home space (system setup, Omarchy, sessions like this one). Last, so
   // Personal's omarchy-config repo still matches Personal by its folder first.
   { name: "Omarchy", also: ["~"], logo: "omarchy.png", color: "#9ECE6A", folder: null, match: ["omarchy"] },
+  // The Mac's home-folder space, its counterpart to Omarchy there. No match words ("mac" is
+  // in too many names): the space is named "Mac".
+  { name: "Mac", logo: "mac.png", color: "#A2AAAD", folder: null, match: [] },
 ];
 
 // Kyle's computers: short hostname (`hostname -s`, lowercase) -> the name the sidebar's
@@ -23,6 +25,7 @@ export const BRANDS = [
 // machines it adds (`hc machine add <ssh host> --name Omarchy`), so use the same names there.
 export const MACHINES = {
   omarchy: "Omarchy",
+  kyle: "Mac",
 };
 
 // The display name for a hostname, or null to keep "This computer".
