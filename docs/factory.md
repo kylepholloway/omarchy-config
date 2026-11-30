@@ -276,7 +276,7 @@ piece of work. Nothing it uses is moved or changed until then.
 | Projects: Archway, omarchy-config | `ai/skills/factory/projects/` | Archway's points at archway-brain's rules |
 | The `factory` tool: new, render, approve, ls, status, worktree, launch, log | `ai/skills/factory/bin/factory` | Smoke-tested end to end (below) |
 | The skill a dispatcher or lead follows | `ai/skills/factory/SKILL.md` | Written |
-| Factory panel: every piece of work, its lanes and steps; click a running step for its agent, a title for its PLAN.md | `config/herdr-app/mods/factory`, the **Factory** button in the top bar | Built (`factory board` feeds it) |
+| Factory panel, three tabs. **Inbox:** questions (`Needs Kyle:`), blocked lanes, rulings, plans to approve, any agent that needs you. **Agents:** every running agent as a card (its factory step, lane, role and model when it is one); click to go to it. **Work:** every piece of work, its lanes and steps | `config/herdr-app/mods/factory`, the **Factory** button in the top bar | Built (`factory board` feeds it) |
 | Plan view: PLAN.md rendered with Approve and Request changes, which answer the dispatcher's session | `factory review <work>` opens it as a tab | Built |
 | Trackers, the dispatcher's ticket creation, home server | | Not yet |
 

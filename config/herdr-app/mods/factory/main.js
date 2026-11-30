@@ -1,5 +1,7 @@
-// Factory: every piece of software-factory work (docs/factory.md), its lanes, and each lane's
-// steps with their state and model. It reads `factory board` (the factory skill's tool), so it
+// Factory: three tabs. Inbox: what waits on Kyle (questions, blocked lanes, rulings, plans to
+// approve, any agent that needs him). Agents: every running agent as a card, with its factory
+// role, lane and model when it is one. Work: every piece of software-factory work
+// (docs/factory.md), its lanes, and each lane's steps with their state and model. It reads `factory board` (the factory skill's tool), so it
 // shows exactly what the lead sees. Click a running step to go to its agent; click a work's
 // title to open its PLAN.md beside the focused pane.
 //
@@ -9,7 +11,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, InputState, Input } from "gpui-base";
-import { theme, run, exec, appHome, layout, props } from "herdr";
+import { theme, run, exec, appHome, layout, props, agents } from "herdr";
 
 const HOME = appHome().replace(/\/\.config\/herdr-app\/?$/, "");
 const TOOL = `${HOME}/.agents/skills/factory/bin/factory`;
@@ -149,25 +151,108 @@ export default class Factory extends View {
 
   // ---------------------------------------------------------------- the board
 
+  // Factory steps by the agent running them, so a card can say "data review · Meter events".
+  steps() {
+    const map = {};
+    for (const w of this.data?.works ?? [])
+      for (const l of w.lanes)
+        for (const s of l.steps)
+          if (s.agent && s.status === "running") map[s.agent] = { work: w.title, lane: l.title, step: s.id, role: s.role, model: s.model };
+    return map;
+  }
+
+  // The inbox: the factory's items, then any live agent that needs Kyle and isn't one of them.
+  inboxItems() {
+    const items = [...(this.data?.inbox ?? [])];
+    const known = this.steps();
+    for (const a of agents().filter((a) => a.status === "blocked")) {
+      const f = known[a.address];
+      items.unshift({ kind: "agent", title: f ? `${f.step} · ${f.lane} needs you` : `${a.pane_name || a.tab_name || a.program?.name || "An agent"} needs you`,
+        detail: `${a.space_name} · ${(a.title || "").replace(/^[^\p{L}\p{N}]+/u, "").slice(0, 90)}`, pane: a.pane });
+    }
+    return items;
+  }
+
+  inbox(t) {
+    const items = this.inboxItems();
+    if (!items.length) return [this.empty(t, "Nothing waits on you.", "Questions, blocked lanes, plans to approve and agents that need you show up here.")];
+    const look = { agent: ["?", t.blocked ?? t.ansi3], question: ["?", t.blocked ?? t.ansi3], blocked: ["!", t.ansi1], ruling: ["◆", t.ansi3], plan: ["✎", t.accent] };
+    return items.map((it, i) => {
+      const [glyph, color] = look[it.kind] ?? ["·", t.dim];
+      const open = () => {
+        if (it.pane) return run("pane.focus", { pane: it.pane });
+        if (it.kind === "plan") return exec("python3", [TOOL, "review", it.work], { timeout: 60000 });
+        if (it.kind === "ruling") { this.tab = "work"; return; }
+        if (it.open) run("pane.split", { direction: "right", argv: ["sh", "-c", `command -v glow >/dev/null && glow -p '${it.open}' || less '${it.open}'`] });
+      };
+      return h_flex().id(`inbox-${i}`).gap(10).px(10).py(9).rounded(8).items_start().cursor_pointer()
+        .border(1).border_color(color + "55").bg(color + "0d").hover((s) => s.bg(color + "1f"))
+        .on_click((_e, cx) => { open(); cx.notify(); })
+        .child(h_flex().size(20).flex_none().rounded(10).items_center().justify_center().bg(color + "33").text_color(color).font_bold().text_size(11).child(glyph))
+        .child(v_flex().flex_1().min_w(0).gap(2)
+          .child(div().text_size(12.5).font_medium().text_color(t.foreground).child(it.title))
+          .child(div().text_size(11).text_color(t.dim).truncate().child(it.detail ?? "")));
+    });
+  }
+
+  agentsGrid(t) {
+    const order = { blocked: 0, working: 1, done: 2, idle: 3 };
+    const list = [...agents()].sort((a, b) => (order[a.status] ?? 4) - (order[b.status] ?? 4) || b.seq - a.seq);
+    if (!list.length) return [this.empty(t, "No agents running.", "Agents started in any project, by you or the factory, show here.")];
+    const known = this.steps();
+    const tone = { blocked: t.blocked ?? t.ansi3, working: t.working ?? t.ansi4, done: t.ansi2, idle: t.dim };
+    const label = { blocked: "needs you", working: "working", done: "done", idle: "idle" };
+    const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
+    return [h_flex().flex_wrap().gap(8).children(list.map((a) => {
+      const f = known[a.address];
+      const color = tone[a.status] ?? t.dim;
+      const name = f ? `${f.step} · ${f.lane}` : a.pane_name || (/^\d+$/.test(a.tab_name) ? clean(a.title) : a.tab_name) || a.program?.name || "Agent";
+      const who = f ? `${f.role} · ${f.model === "claude" ? "Claude" : "Codex"}` : a.program?.name ?? a.app ?? "";
+      return v_flex().id(`agent-${a.address}`).w(186).gap(4).px(10).py(9).rounded(8).cursor_pointer()
+        .border(1).border_color(a.focused ? t.accent : color + "55").bg(a.status === "blocked" ? color + "14" : t.chrome)
+        .hover((s) => s.bg(color + "1f")).on_click(() => run("pane.focus", { pane: a.pane }))
+        .tooltip(`${a.space_name} · ${a.tab_name}\n${clean(a.title)}\nClick to go to it`)
+        .child(h_flex().gap(6).items_center()
+          .child(div().size(7).flex_none().rounded(4).bg(color))
+          .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_medium().text_color(t.foreground).child(name)))
+        .child(div().text_size(11).text_color(t.muted).truncate().child(f ? f.work : a.space_name))
+        .child(div().text_size(11).text_color(t.dim).truncate().child(who))
+        .child(div().text_size(11).text_color(color).child(label[a.status] ?? a.status));
+    }))];
+  }
+
+  empty(t, line, hint) {
+    return v_flex().gap(6).py(6).text_color(t.muted).child(div().child(line)).child(div().text_size(11.5).text_color(t.dim).child(hint));
+  }
+
   render() {
     const t = theme();
     if (this.plan) return this.renderPlan(t);
     const works = this.data?.works ?? [];
+    const inboxCount = this.inboxItems().length;
+    this.tab ??= inboxCount ? "inbox" : "agents";
+    const tabs = [["inbox", "Inbox", inboxCount], ["agents", "Agents", agents().length], ["work", "Work", works.length]];
+    const tabEl = ([id, name, n]) => h_flex().id(`tab-${id}`).h(28).px(9).gap(5).items_center().rounded(6).cursor_pointer()
+      .bg(this.tab === id ? t.selected : "#00000000").text_color(this.tab === id ? t.foreground : t.muted).text_size(12)
+      .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { this.tab = id; if (id !== "agents") this.load(cx); cx.notify(); })
+      .child(name)
+      .when(n > 0, (el) => el.child(div().px(5).rounded(7).text_size(10.5)
+        .bg(id === "inbox" ? (t.blocked ?? t.ansi3) + "40" : t.hover).text_color(id === "inbox" ? t.foreground : t.dim).child(String(n))));
+    const body = this.error ? [div().text_size(12).text_color(t.ansi1).child(`Couldn't read the factory: ${this.error}`)]
+      : !this.data && this.tab !== "agents" ? [div().text_color(t.dim).child("Reading…")]
+      : this.tab === "inbox" ? this.inbox(t)
+      : this.tab === "agents" ? this.agentsGrid(t)
+      : works.length ? works.map((w) => this.work(t, w))
+      : [this.empty(t, "No factory work yet.", "Ask a Claude session to dispatch a piece of work (the factory skill); it shows here once planned.")];
     return v_flex().id("factory").size_full().min_h(0).rounded(10).overflow_hidden()
       .bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(12.5)
       .child(h_flex().h(44).flex_none().pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
         .child(svg("mods/factory/factory.svg").size(16).flex_none().text_color(t.foreground))
-        .child(div().flex_1().text_size(14).font_semibold().child("Factory"))
-        .child(div().text_size(11).text_color(t.dim).child(this.data ? `${works.length} piece${works.length === 1 ? "" : "s"} of work` : ""))
+        .child(div().text_size(14).font_semibold().child("Factory"))
+        .child(h_flex().flex_1().gap(2).pl(6).children(tabs.map(tabEl)))
         .child(div().id("factory-close").size(26).flex().items_center().justify_center().rounded(6).text_color(t.dim)
           .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => run("layout.hide", { id: "factory-panel" }))
           .child(svg("mods/pane/close.svg").size(13))))
-      .child(v_flex().id("factory-list").flex_1().min_h(0).overflow_y_scrollbar().px(12).py(12).gap(10)
-        .when(Boolean(this.error), (el) => el.child(div().text_size(12).text_color(t.ansi1).child(`Couldn't read the factory: ${this.error}`)))
-        .when(!this.error && this.data && works.length === 0, (el) => el.child(v_flex().gap(6).text_color(t.muted)
-          .child(div().child("No factory work yet."))
-          .child(div().text_size(11.5).text_color(t.dim).child("Ask a Claude session to dispatch a piece of work (the factory skill); it shows here once planned."))))
-        .when(!this.data && !this.error, (el) => el.child(div().text_color(t.dim).child("Reading…")))
-        .children(works.map((w) => this.work(t, w))));
+      .child(v_flex().id("factory-list").flex_1().min_h(0).overflow_y_scrollbar().px(12).py(12).gap(8).children(body));
   }
 }

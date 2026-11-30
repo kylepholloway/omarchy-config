@@ -584,9 +584,11 @@ def cmd_board(_a):
             continue
         st = work_state(w)
         try:
-            title = load_toml(w / "plan.toml").get("title", w.name)
+            plan = load_toml(w / "plan.toml")
         except Exception:
-            title = w.name
+            plan = {}
+        title = plan.get("title", w.name)
+        planned = len(plan.get("lanes", []))
         out = []
         for lane, ls in refresh(w).items():
             out.append({"id": lane, "title": ls.get("title", lane), "repo": ls.get("repo"), "round": ls.get("round", 0),
@@ -597,8 +599,36 @@ def cmd_board(_a):
         if (w / "log.md").exists():
             last = next((l[2:] for l in (w / "log.md").read_text().splitlines() if l.startswith("- ")), "")
         works.append({"project": w.parent.name, "id": w.name, "title": title, "status": st["status"],
-                      "path": str(w), "plan": str(w / "PLAN.md"), "last": last, "lanes": out})
-    print(json.dumps({"works": works, "host": HOST}))
+                      "path": str(w), "plan": str(w / "PLAN.md"), "last": last, "lanes": out,
+                      "dispatcher": st.get("dispatcher"), "planned": planned, "size": plan.get("size", "")})
+    print(json.dumps({"works": works, "inbox": inbox(works), "host": HOST}))
+
+
+def inbox(works):
+    """What waits on Kyle, most urgent first: questions, blocked lanes, rulings, plans."""
+    items = []
+    for w in works:
+        ref = f"{w['project']}/{w['id']}"
+        if w["status"] == "planning" and (Path(w["plan"])).exists():
+            items.append({"kind": "plan", "rank": 3, "work": ref, "title": f"Plan to approve: {w['title']}",
+                          "detail": f"{w['project']} · {w['size']} · {w['planned']} lane{'' if w['planned'] == 1 else 's'}", "open": w["plan"]})
+        for l in w["lanes"]:
+            lane_path = Path(w["path"]) / "lanes" / l["id"] / "results"
+            for s in l["steps"]:
+                res = lane_path / f"{Path(f'result-{l['id']}-{s['id']}-r{s['round']}.md').name}"
+                text = res.read_text() if res.exists() else ""
+                ask = next((ln.split(":", 1)[1].strip() for ln in text.splitlines() if ln.startswith("Needs Kyle:")), None)
+                if ask:
+                    items.append({"kind": "question", "rank": 0, "work": ref, "lane": l["id"], "step": s["id"],
+                                  "title": ask, "detail": f"{w['title']} · {l['title']} · {s['id']}", "open": str(res)})
+                elif s["status"] == "blocked":
+                    first = next((ln for ln in text.splitlines() if ln.strip()), "blocked")
+                    items.append({"kind": "blocked", "rank": 1, "work": ref, "lane": l["id"], "step": s["id"],
+                                  "title": f"{l['title']}: {s['id']} is blocked", "detail": first[:140], "open": str(res)})
+            if "fix-round limit" in l["next"] or "ruling given" in l["next"]:
+                items.append({"kind": "ruling", "rank": 2, "work": ref, "lane": l["id"],
+                              "title": f"{l['title']}: stuck after {l['round']} fix rounds", "detail": l["next"]})
+    return sorted(items, key=lambda i: i["rank"])
 
 
 def cmd_log(a):
