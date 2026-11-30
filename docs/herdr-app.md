@@ -46,11 +46,6 @@ project's coding agents as cards. It replaces Herdr's separate Agents panel.
   rounding (Hyprland `decoration:rounding`, 0 today; Omarchy's rounded-corners toggle makes
   it 6): `my-spaces` checks every 20 seconds and rewrites the Brands layout only when it
   changes.
-- **Fleet** (`fleet`, `cmd-shift-a` on the Mac, `ctrl-shift-a` on Omarchy, or the tab bar's
-  Fleet button): the project's agents as cards in the side panel beside Files and Changes,
-  with what each is doing now (read from its screen), time in state, a reply box for
-  "needs you" agents and a confirmed Close tab for finished ones. See
-  `config/herdr-app/mods/fleet/README.md`.
 - **Window title** names the active project ("Archway · Herdr") for the window switcher.
 - **Tab bar** (`my-tabs`, a clone of Herdr's `tabs`): the active tab has the project's brand
   outline and tint; the Home tab shows the project logo.
@@ -63,7 +58,6 @@ project's coding agents as cards. It replaces Herdr's separate Agents panel.
 | `config/herdr-app/mods/Home/` | `~/.config/herdr-app/mods/Home` | copy |
 | `config/herdr-app/mods/my-tabs/` | `~/.config/herdr-app/mods/my-tabs` | copy |
 | `config/herdr-app/mods/my-toast/` | `~/.config/herdr-app/mods/my-toast` | copy |
-| `config/herdr-app/mods/fleet/` | `~/.config/herdr-app/mods/fleet` | copy |
 | `config/herdr-app/layouts/brands.json` | `~/.config/herdr-app/layouts/brands.json` | copy (Herdr rewrites it) |
 
 - `mods/my-spaces/brands.js` is the one place to edit: each brand's name, logo, color,
@@ -102,7 +96,7 @@ git -C ~/Work/Personal/omarchy-config pull
 herdr-app do layout.switch --name brands
 ```
 
-`herdr-sync.sh` copies the five mods, `layouts/brands.json`, `settings.json` and the
+`herdr-sync.sh` copies the four mods, `layouts/brands.json`, `settings.json` and the
 shortcuts: `keys.json` on Linux, `keys.mac.json` on macOS (the Mac's `cmd` keys, so
 `cmd-c`/`cmd-v` copy and paste); both land as the live `keys.json`. The rest of `~/.config/herdr-app` is shipped by Herdr or belongs to one
 computer (`shared.json` and `data/` hold that computer's space ids), so it stays out.
