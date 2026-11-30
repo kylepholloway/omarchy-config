@@ -81,6 +81,31 @@ def write_json(path, data):
 
 # ------------------------------------------------------------------ library
 
+def has_desktop():
+    """Herdr Desktop runs here (this Mac): agents start as tabs. Elsewhere (the homelab) they
+    start with hc run, as children of the lead, and Desktop shows them nested under it."""
+    return shutil.which("herdr-app") is not None and os.environ.get("FACTORY_LAUNCH") != "hc"
+
+
+def remote(machine):
+    """A machine other than this one, or None. A machine without Herdr Desktop (the homelab) is
+    where work runs, so for it every run machine is itself."""
+    if not machine or machine in (HOST, "local", "") or not has_desktop():
+        return None
+    return machine
+
+
+def run_machine(p, lane=None):
+    """Where a project's leads and agents run: the lane's `machine`, else the project's
+    `run.machine` (the homelab by default), else here."""
+    return (lane or {}).get("machine") or p.get("run", {}).get("machine")
+
+
+def hc_name(*parts):
+    n = re.sub(r"[^a-z0-9_-]+", "-", "-".join(parts).lower()).strip("-")
+    return n[:32].rstrip("-")
+
+
 def project(name):
     path = SKILL / "projects" / f"{name}.toml"
     if not path.exists():
@@ -606,11 +631,24 @@ def cmd_launch(a):
         argv += ["--add-dir", str(common)]
     task = f"Read {local_prompt} in full and follow it; it is your whole task."
     name = f"{a.lane} · {step['id']}"
-    r = herdr("tab.new", {"space": space_id(p["space"]), "name": name, "folder": str(cwd),
-                          "argv": argv, "task": task, "focus": False})
-    terminal = r.get("terminal")
-    label(terminal, **{"factory.fleet": st.get("lead") or st.get("dispatcher") or "", "factory.work": f"{w.parent.name}/{w.name}",
-                       "factory.step": f"{step['id']} · {ls['title']}", "factory.role": step["role"]})
+    labels = {"factory.fleet": st.get("lead") or st.get("dispatcher") or "", "factory.work": f"{w.parent.name}/{w.name}",
+              "factory.step": f"{step['id']} · {ls['title']}", "factory.role": step["role"]}
+    if has_desktop():
+        r = herdr("tab.new", {"space": space_id(p["space"]), "name": name, "folder": str(cwd),
+                              "argv": argv, "task": task, "focus": False})
+        terminal = r.get("terminal")
+        label(terminal, **labels)
+    else:
+        # The homelab: a child of the lead (this terminal), so Desktop nests it under the fleet.
+        if model == "codex":
+            argv.insert(1, "--no-daemon")  # hc needs it; it also avoids the shared server's timeouts
+        cmd = ["hc", "run", "--bg", "--json", "--outlive-parent", "--name", hc_name(w.name.split("-", 3)[-1], a.lane, step["id"], f"r{step['round']}"),
+               "--cwd", str(cwd)] + [f"--label={k}={v}" for k, v in labels.items()] + ["--", *argv, task]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        try:
+            terminal = json.loads(r.stdout).get("address")
+        except json.JSONDecodeError:
+            die(f"hc run failed: {(r.stderr or r.stdout).strip()}")
     if step["id"] not in ("ruling", "debug"):
         step.update(status="running", started=now(), agent=terminal, result=str(result))
         step.pop("note", None)
@@ -644,13 +682,37 @@ def kept_result(w, lane, step):
     return str(kept) if kept.exists() else None
 
 
-def cmd_board(_a):
-    """Every piece of work as one JSON document, for the Herdr Factory panel."""
+def remote_boards():
+    """The work on each machine projects run on (the homelab), read over hc."""
+    machines = set()
+    for f in (SKILL / "projects").glob("*.toml"):
+        m = remote(load_toml(f).get("run", {}).get("machine"))
+        if m:
+            machines.add(m)
+    out = []
+    for m in sorted(machines):
+        r = subprocess.run(["hc", "exec", "--on", m, "--", "sh", "-c", "python3 $HOME/.agents/skills/factory/bin/factory board --local"],
+                           capture_output=True, text=True, timeout=60)
+        try:
+            d = json.loads(r.stdout)
+        except json.JSONDecodeError:
+            continue
+        for w in d.get("works", []):
+            w["machine"] = m
+        out.append(d)
+    return out
+
+
+def cmd_board(a):
+    """Every piece of work as one JSON document, for the Herdr panels: this machine's, plus the
+    homelab's (unless --local)."""
     works = []
     for w in sorted(WORK.glob("*/*"), key=lambda d: d.name, reverse=True):
         if not (w / "state.json").exists():
             continue
         st = work_state(w)
+        if remote(st.get("moved_to")) and not a.local:
+            continue  # the machine running it reports it
         try:
             plan = load_toml(w / "plan.toml")
         except Exception:
@@ -690,7 +752,12 @@ def cmd_board(_a):
                       "dispatcher": st.get("dispatcher"), "lead": st.get("lead") or st.get("dispatcher"), "planned": planned, "size": plan.get("size", ""),
                       "contracts": [{"id": c["id"], "title": c.get("title", c["id"]), "owner": c.get("owner"),
                                      "fixed": (w / "contracts" / f"{c['id']}.md").exists()} for c in plan.get("contracts", [])]})
-    print(json.dumps({"works": works, "inbox": inbox(works), "host": HOST}))
+    items = inbox(works)
+    if not a.local:
+        for d in remote_boards():
+            works += d.get("works", [])
+            items += [{**i, "machine": d.get("host")} for i in d.get("inbox", [])]
+    print(json.dumps({"works": works, "inbox": sorted(items, key=lambda i: i["rank"]), "host": HOST}))
 
 
 def inbox(works):
@@ -787,8 +854,8 @@ def cmd_flow_save(a):
 
 
 def cmd_lead(a):
-    """Start the fleet's lead: a Claude session that runs the approved work to done (the lead skill).
-    Today it starts in the project's Herdr space here; with remote launch it starts on the lab."""
+    """Start the fleet's lead: a Claude session that runs the approved work to done (the lead
+    skill). On the project's run machine (the homelab) when it has one, else here as a tab."""
     w = find_work(a.work)
     st = work_state(w)
     if st["status"] == "planning":
@@ -796,18 +863,46 @@ def cmd_lead(a):
     p = project(st["project"])
     ref = f"{w.parent.name}/{w.name}"
     task = (f"You are the lead of factory fleet {ref}. Use the lead skill: run `factory status {ref}`, then "
-            f"carry the work to done, checking in every 10 to 15 minutes. Questions for Kyle go in the work "
-            f"folder as Needs Kyle; his answers arrive here as messages.")
-    m = models()["claude"]
-    r = herdr("tab.new", {"space": space_id(p["space"]), "name": f"Lead · {w.name}", "folder": str(p["root"]),
-                          "argv": list(m["writes"]), "task": task, "focus": False})
-    lead = r.get("terminal")
-    if st.get("lead") and st["lead"] != lead:
-        label(st["lead"], **{"factory.lead": ""})  # the dispatch session hands the tag over
-    st["lead"] = lead
-    write_json(w / "state.json", st)
-    label(lead, **{"factory.lead": ref})
-    log(w, f"lead started in {lead}")
+            f"carry the work to done, checking in every 10 to 15 minutes. Questions for Kyle go to his Inbox "
+            f"with factory ask; his answers arrive here as messages.")
+    argv = list(models()["claude"]["writes"])
+    machine = remote(a.on if a.on is not None else run_machine(p))
+    if machine:
+        # Hand the work folder over to the machine that runs it; this copy keeps a pointer.
+        folder = p.get("folder", {})
+        there = subprocess.run(["hc", "exec", "--on", machine, "--", "sh", "-c", "hostname -s"], capture_output=True, text=True, timeout=60).stdout.strip()
+        root = folder.get(there) or die(f"projects/{st['project']}.toml has no folder for {machine} (its hostname is {there or '?'})")
+        tar = subprocess.run(["tar", "-C", str(w.parent), "-cf", "-", w.name], capture_output=True, timeout=60)
+        put = subprocess.run(["hc", "exec", "--on", machine, "-i", "--", "sh", "-c",
+                              f"mkdir -p ~/.factory/work/{w.parent.name} && tar -C ~/.factory/work/{w.parent.name} -xf -"],
+                             input=tar.stdout, capture_output=True, timeout=120)
+        if put.returncode:
+            die(f"couldn't copy the work folder to {machine}: {put.stderr.decode().strip()}")
+        cmd = ["hc", "run", "--on", machine, "--bg", "--json", "--outlive-parent", "--name", hc_name("lead", w.name.split("-", 3)[-1]),
+               "--cwd", root, f"--label=factory.lead={ref}", "--", *argv, task]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        try:
+            lead = json.loads(r.stdout)["address"]
+        except (json.JSONDecodeError, KeyError):
+            die(f"hc run --on {machine} failed: {(r.stderr or r.stdout).strip()}")
+        # The machine's own copy names its lead by its local address (what hc send needs there).
+        local_id = lead.split("/", 1)[-1]
+        subprocess.run(["hc", "exec", "--on", machine, "--", "python3", "-c",
+                        "import json,os,sys;p=os.path.expanduser(sys.argv[1]);s=json.load(open(p));s['lead']=sys.argv[2];json.dump(s,open(p,'w'),indent=2)",
+                        f"~/.factory/work/{ref}/state.json", local_id], capture_output=True, timeout=60)
+        st.update(lead=lead, moved_to=machine)
+        write_json(w / "state.json", st)
+        log(w, f"lead started on {machine} ({lead}); the work folder lives there now")
+    else:
+        r = herdr("tab.new", {"space": space_id(p["space"]), "name": f"Lead · {w.name}", "folder": str(p["root"]),
+                              "argv": argv, "task": task, "focus": False})
+        lead = r.get("terminal")
+        st["lead"] = lead
+        write_json(w / "state.json", st)
+        label(lead, **{"factory.lead": ref})
+        log(w, f"lead started in {lead}")
+    if st.get("dispatcher") and st["dispatcher"] != lead:
+        label(st["dispatcher"], **{"factory.lead": ""})  # the dispatch session hands the tag over
     print(f"lead for {ref}: {lead}")
     if lead:
         clear_gates(lead)
@@ -826,6 +921,12 @@ def cmd_ask(a):
 def cmd_answer(a):
     """Dispatch records Kyle's answer and sends it to the fleet's lead."""
     w = find_work(a.work)
+    moved = remote(work_state(w).get("moved_to"))
+    if moved:  # the lead and its questions live on that machine
+        r = subprocess.run(["hc", "exec", "--on", moved, "--", "python3", "~/.agents/skills/factory/bin/factory".replace("~", "$HOME"),
+                            "answer", f"{w.parent.name}/{w.name}", str(a.n), *a.answer], capture_output=True, text=True, timeout=60)
+        print((r.stdout or r.stderr).strip())
+        return
     qs = read_json(w / "questions.json") if (w / "questions.json").exists() else []
     q = next((q for q in qs if q["n"] == a.n), None) or die(f"no question #{a.n} in {w.name}")
     q.update(answer=" ".join(a.answer), answered=now())
@@ -855,14 +956,15 @@ def main():
     s = sub.add_parser("launch"); s.add_argument("work"); s.add_argument("lane"); s.add_argument("--brief", required=True)
     s.add_argument("--step"); s.add_argument("--cwd"); s.add_argument("--model", choices=list(OTHER))
     s.add_argument("--force", action="store_true"); s.add_argument("--no-wait", action="store_true"); s.set_defaults(f=cmd_launch)
-    s = sub.add_parser("board"); s.set_defaults(f=cmd_board)
+    s = sub.add_parser("board"); s.add_argument("--local", action="store_true"); s.set_defaults(f=cmd_board)
     s = sub.add_parser("review"); s.add_argument("work"); s.set_defaults(f=cmd_review)
     s = sub.add_parser("flows"); s.set_defaults(f=cmd_flows)
     s = sub.add_parser("flow-save"); s.add_argument("name"); s.add_argument("steps", help="JSON list of {id, role}")
     s.add_argument("--max-fix-rounds", type=int, default=3); s.add_argument("--used-for", default=None)
     s.add_argument("--builds-with", choices=list(OTHER), default=None); s.set_defaults(f=cmd_flow_save)
 
-    s = sub.add_parser("lead"); s.add_argument("work"); s.set_defaults(f=cmd_lead)
+    s = sub.add_parser("lead"); s.add_argument("work"); s.add_argument("--on", help="machine (default: the project's run.machine; '' for here)")
+    s.set_defaults(f=cmd_lead)
     s = sub.add_parser("ask"); s.add_argument("work"); s.add_argument("question", nargs="+"); s.add_argument("--lane"); s.set_defaults(f=cmd_ask)
     s = sub.add_parser("answer"); s.add_argument("work"); s.add_argument("n", type=int); s.add_argument("answer", nargs="+"); s.set_defaults(f=cmd_answer)
     s = sub.add_parser("log"); s.add_argument("work"); s.add_argument("text", nargs="+"); s.set_defaults(f=cmd_log)
