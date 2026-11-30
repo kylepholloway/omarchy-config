@@ -159,6 +159,25 @@
               },
               "min": 380,
               "max": 720
+            },
+            {
+              "id": "factory-panel",
+              "type": "column",
+              "hidden": true,
+              "children": [
+                {
+                  "id": "factory",
+                  "type": "block",
+                  "content": {
+                    "mod": "factory"
+                  }
+                }
+              ],
+              "size": {
+                "px": 420
+              },
+              "min": 340,
+              "max": 760
             }
           ],
           "padding": 8,

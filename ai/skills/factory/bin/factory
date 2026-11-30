@@ -12,6 +12,7 @@ The lead (a Claude session) decides; this tool does the bookkeeping and the laun
   factory launch <work> <lane> --brief FILE    start the lane's next step as a Herdr agent
            [--step ID] [--cwd DIR]             (the cross-model rule is enforced here)
   factory log <work> <text>                    add a newest-first line to log.md
+  factory board                                every piece of work as JSON (the Herdr panel)
 
 <work> is "<project>/<id>", an id, or the end of one ("usage-billing"). Work lives in
 ~/.factory/work (FACTORY_HOME to move it). Library: this skill's folder, resolved through
@@ -542,6 +543,31 @@ def cmd_launch(a):
         clear_gates(terminal)
 
 
+def cmd_board(_a):
+    """Every piece of work as one JSON document, for the Herdr Factory panel."""
+    works = []
+    for w in sorted(WORK.glob("*/*"), key=lambda d: d.name, reverse=True):
+        if not (w / "state.json").exists():
+            continue
+        st = work_state(w)
+        try:
+            title = load_toml(w / "plan.toml").get("title", w.name)
+        except Exception:
+            title = w.name
+        out = []
+        for lane, ls in refresh(w).items():
+            out.append({"id": lane, "title": ls.get("title", lane), "repo": ls.get("repo"), "round": ls.get("round", 0),
+                        "builder": ls.get("builder"), "next": next_action(ls, flow(ls["flow"])),
+                        "steps": [{k: s.get(k) for k in ("id", "role", "model", "status", "round", "agent", "note", "sha")}
+                                  for s in ls["steps"]]})
+        last = ""
+        if (w / "log.md").exists():
+            last = next((l[2:] for l in (w / "log.md").read_text().splitlines() if l.startswith("- ")), "")
+        works.append({"project": w.parent.name, "id": w.name, "title": title, "status": st["status"],
+                      "path": str(w), "plan": str(w / "PLAN.md"), "last": last, "lanes": out})
+    print(json.dumps({"works": works, "host": HOST}))
+
+
 def cmd_log(a):
     w = find_work(a.work)
     log(w, " ".join(a.text))
@@ -559,6 +585,7 @@ def main():
     s = sub.add_parser("launch"); s.add_argument("work"); s.add_argument("lane"); s.add_argument("--brief", required=True)
     s.add_argument("--step"); s.add_argument("--cwd"); s.add_argument("--model", choices=list(OTHER))
     s.add_argument("--force", action="store_true"); s.add_argument("--no-wait", action="store_true"); s.set_defaults(f=cmd_launch)
+    s = sub.add_parser("board"); s.set_defaults(f=cmd_board)
     s = sub.add_parser("log"); s.add_argument("work"); s.add_argument("text", nargs="+"); s.set_defaults(f=cmd_log)
     a = ap.parse_args()
     WORK.mkdir(parents=True, exist_ok=True)

@@ -157,6 +157,14 @@ export default class Tabs extends View {
       .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
       .on_click(() => run("layout.toggle", { id: "skillshare-panel" }))
       .child(svg("mods/my-tabs/skills.svg").size(14)).child("Skills");
+    // Factory: the software factory's work, lanes and steps (mods/factory, docs/factory.md).
+    const factory = find(root, "factory-panel");
+    const factoryOn = factory && !factory.hidden;
+    const factoryButton = h_flex().id("panel-factory").h(26).px(8).gap(5).flex_none().items_center().rounded(6)
+      .text_size(12).bg(factoryOn ? t.selected : t.chrome).text_color(factoryOn ? t.foreground : t.muted)
+      .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
+      .on_click(() => run("layout.toggle", { id: "factory-panel" }))
+      .child(svg("mods/my-tabs/factory.svg").size(14)).child("Factory");
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => this.wheel(e))
@@ -165,6 +173,7 @@ export default class Tabs extends View {
       .child(div().flex_1().min_w(0).h_full())
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
+      .when(Boolean(factory), el => el.child(factoryButton))
       .when(Boolean(skills), el => el.child(skillsButton))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/my-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/my-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))

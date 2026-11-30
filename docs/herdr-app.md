@@ -54,7 +54,8 @@ project's coding agents as cards. It replaces Herdr's separate Agents panel.
   it 6): `my-spaces` checks every 20 seconds and rewrites the Brands layout only when it
   changes.
 - **Window title** names the active project ("Archway · Herdr") for the window switcher.
-- **Top bar** (`my-tabs`, a clone of Herdr's `tabs`): the Files and Changes buttons. Its tab
+- **Top bar** (`my-tabs`, a clone of Herdr's `tabs`): Files, Changes, **Factory** (the
+  software factory's work, [factory.md](factory.md)) and **Skills** ([skills.md](skills.md)). Its tab
   list (brand-tinted tabs, logo on Home) is switched off; the code is kept in `main.js`.
 
 ## Files
@@ -65,6 +66,7 @@ project's coding agents as cards. It replaces Herdr's separate Agents panel.
 | `config/herdr-app/mods/Home/` | `~/.config/herdr-app/mods/Home` | copy |
 | `config/herdr-app/mods/my-tabs/` | `~/.config/herdr-app/mods/my-tabs` | copy |
 | `config/herdr-app/mods/my-toast/` | `~/.config/herdr-app/mods/my-toast` | copy |
+| `config/herdr-app/mods/factory/` | `~/.config/herdr-app/mods/factory` | copy |
 | `config/herdr-app/layouts/brands.json` | `~/.config/herdr-app/layouts/brands.json` | copy (Herdr rewrites it) |
 | (Skillshare-managed) | `~/.config/herdr-app/mods/skillshare` | `skillshare plugin`, see [skills.md](skills.md) |
 

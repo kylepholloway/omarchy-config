@@ -281,7 +281,8 @@ piece of work. Nothing it uses is moved or changed until then.
 | Projects: Archway, omarchy-config | `ai/skills/factory/projects/` | Archway's points at archway-brain's rules |
 | The `factory` tool: new, render, approve, ls, status, worktree, launch, log | `ai/skills/factory/bin/factory` | Smoke-tested end to end (below) |
 | The skill a dispatcher or lead follows | `ai/skills/factory/SKILL.md` | Written |
-| Trackers, the dispatcher's ticket creation, Herdr board, home server | | Not yet |
+| Factory panel: every piece of work, its lanes and steps; click a running step for its agent, a title for its PLAN.md | `config/herdr-app/mods/factory`, the **Factory** button in the top bar | Built (`factory board` feeds it) |
+| Trackers, the dispatcher's ticket creation, plan review with Approve, home server | | Not yet |
 
 **Smoke test, November 30, 2026:** a one-lane docs change in a throwaway repo. Planned,
 rendered to `PLAN.md`, approved, given a worktree; the launcher refused a Claude review of a
