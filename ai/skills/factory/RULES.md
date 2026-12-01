@@ -123,6 +123,17 @@ the repository's gate passes. A missing stage, `CHANGES REQUESTED` or `ESCALATE`
 - **Always Kyle** (rule 3) still holds: a change that needs him waits for his explicit approval
   before it merges, wherever it lands.
 
+## Tools you have
+
+- **Library docs:** the context7 MCP (the `context7-mcp` skill) for any library, framework or
+  CLI. Send library names and questions, never code.
+- **A real browser:** headless Chromium through Playwright 1.65 (`playwright screenshot <url>
+  <file>`, or a script that imports `playwright`; where `playwright` isn't on the PATH, use
+  `npx playwright@1.65.0`). Run the app from your worktree on the port your brief gives, and
+  save screenshots beside your result file, named by screen and state.
+- **GitHub reads:** `gh` for reading issues, pull requests and CI runs. Writing to them is the
+  lead's (rule 1).
+
 ## Run cheaply
 
 - Locally, run lint, type checks and the targeted tests for what changed. Full suites and builds
