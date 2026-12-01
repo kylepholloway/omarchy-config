@@ -16,6 +16,20 @@ project's design system and UI rules your brief names, and the engineering-stand
 The spec, mockup or ticket the brief links is the truth; never the builder's description. No
 spec or mockup for a visible change: `Needs lead:`. If the brief gives a way to run the app, use it.
 
+**Previews.** For a repository on Vercel, the brief gives two URLs from `factory preview`: the
+head's preview ("after") and the base branch's ("before"), plus the environment variable that
+holds the preview bypass secret. Send it on every request so the protection lets you in, and
+never print it:
+
+```js
+const ctx = await browser.newContext({ extraHTTPHeaders: {
+  "x-vercel-protection-bypass": process.env.VERCEL_BYPASS_PLATFORM,  // the name your brief gives
+  "x-vercel-set-bypass-cookie": "true" } });
+```
+
+A screen behind sign-in that the brief gives no test account for: review what you can reach, and
+list the rest under what you couldn't check.
+
 ## What you check
 
 1. **Every touched screen, before and after.** Capture each one at the base and at the head

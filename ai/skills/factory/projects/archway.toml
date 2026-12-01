@@ -20,6 +20,7 @@ path = "archway-platform"
 base = "staging"                 # merging deploys staging
 merge = "lead"
 gate = "ci"
+preview = { vercel = "archway-platform", bypass_env = "VERCEL_BYPASS_PLATFORM" }   # factory preview: the PR's Vercel preview
 
 [repos.workflows]
 path = "archway-workflows"
@@ -51,9 +52,11 @@ base = "main"                    # merging deploys production on Vercel
 merge = "kyle"
 gate = "ci"
 ci_check = "gates (typecheck · lint · test · build · invariants)"
+preview = { vercel = "archway-cockpit", bypass_env = "VERCEL_BYPASS_COCKPIT" }   # factory preview: the PR's Vercel preview
 
 [repos.marketing]
 path = "archway-marketing"
 base = "main"                    # merging deploys the site to production on Vercel
 merge = "kyle"
 gate = "ci"
+preview = { vercel = "archway-marketing", bypass_env = "VERCEL_BYPASS_MARKETING" }   # factory preview: the PR's Vercel preview

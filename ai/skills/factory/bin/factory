@@ -12,6 +12,7 @@ The lead (a Claude session) decides; this tool does the bookkeeping and the laun
   factory worktree <work> <lane>               a git worktree and branch for the lane
   factory launch <work> <lane> --brief FILE    start the lane's next step as a Herdr agent
            [--step ID] [--cwd DIR]             (the cross-model rule is enforced here)
+  factory preview <work> <lane>                push the lane, wait for its Vercel preview URL (for design/QA)
   factory ship <work> <lane>                   approved lane: push, PR with verdicts, CI, merge (or ready for Kyle)
   factory lead <work>                          start the fleet's lead session (after approval)
   factory ask <work> <question> [--lane L]     the lead asks Kyle (his Inbox)
@@ -592,6 +593,76 @@ def done_with(p, repo, wt, branch):
     subprocess.run(["git", "-C", src, "branch", "-D", branch], capture_output=True)
 
 
+def push_head(w, lane, wt, head, branch):
+    """Put the lane's head on its own branch on GitHub. A rebase (a stack's base merged) replaces
+    only that branch, and only if it still holds what this fleet last pushed."""
+    full = git(wt, "rev-parse", head)
+    there = (git(wt, "ls-remote", "origin", f"refs/heads/{branch}").split() or [None])[0]
+    if there and there != full and subprocess.run(["git", "-C", wt, "merge-base", "--is-ancestor", there, full]).returncode:
+        git(wt, "push", f"--force-with-lease=refs/heads/{branch}:{there}", "origin", f"{full}:refs/heads/{branch}")
+        log(w, f"{lane}: rebased branch pushed over {there[:9]}")
+    elif there != full:
+        git(wt, "push", "origin", f"{full}:refs/heads/{branch}")
+    return full
+
+
+def preview_url(wt, sha, production_ok=False):
+    """The preview deployment for a commit, from the GitHub deployments Vercel reports:
+    (url, state) or (None, why)."""
+    origin = git(wt, "remote", "get-url", "origin")
+    m = re.search(r"github\.com[:/]([^/]+/[^/.]+)", origin)
+    if not m:
+        return None, "origin is not on GitHub"
+    deps = json.loads(gh(wt, "api", f"repos/{m[1]}/deployments?sha={sha}&per_page=20", check=False) or "[]")
+    deps = [d for d in deps if production_ok or "production" not in (d.get("environment") or "").lower()]
+    if not deps:
+        return None, "no preview deployment yet"
+    for d in deps:
+        sts = json.loads(gh(wt, "api", d["statuses_url"].split("api.github.com/", 1)[-1], check=False) or "[]")
+        if sts and sts[0].get("state") == "success" and sts[0].get("environment_url"):
+            return sts[0]["environment_url"], "ready"
+        if sts and sts[0].get("state") in ("failure", "error"):
+            return None, f"preview failed: {sts[0].get('description') or sts[0]['state']}"
+    return None, "preview building"
+
+
+def cmd_preview(a):
+    """Push a lane's head and wait for its Vercel preview, for the design and QA reviews: prints
+    the URL and the environment variable that holds the preview bypass secret."""
+    w = find_work(a.work)
+    st = work_state(w)
+    d = lane_dir(w, a.lane)
+    ls = refresh(w)[a.lane]
+    p = project(st["project"])
+    repo = p.get("repos", {}).get(ls["repo"]) or die(f"no repo {ls['repo']!r} in projects/{st['project']}.toml")
+    pv = repo.get("preview") or die(f"repo {ls['repo']} has no preview in projects/{st['project']}.toml")
+    head, wt = ls.get("head"), ls.get("worktree")
+    if not head or not wt:
+        die("no build yet: nothing to preview")
+    full = push_head(w, a.lane, wt, head, ls["branch"])
+    deadline = time.time() + a.wait
+    while True:
+        url, why = preview_url(wt, full)
+        if url or why.startswith("preview failed") or time.time() > deadline:
+            break
+        time.sleep(15)
+    if not url:
+        die(f"{a.lane}: {why} at {full[:9]}")
+    # The "before": the deployment of the commit the lane branched from (staging deploys every
+    # commit; a main base has its production deployment).
+    base = ls.get("base") or repo.get("base", "main")
+    fork = git(wt, "merge-base", full, f"origin/{base}", check=False)
+    before = preview_url(wt, fork, production_ok=True)[0] if fork else None
+    ls["preview"] = {"url": url, "base_url": before, "sha": full, "bypass_env": pv.get("bypass_env")}
+    write_json(d / "state.json", ls)
+    log(w, f"{a.lane}: preview {url} at {full[:9]}")
+    print(f"after (head {full[:9]}): {url}")
+    if before:
+        print(f"before ({base}): {before}")
+    if pv.get("bypass_env"):
+        print(f"bypass: send header x-vercel-protection-bypass: ${pv['bypass_env']} (and x-vercel-set-bypass-cookie: true)")
+
+
 def cmd_ship(a):
     """Carry an approved lane to merged, one call per check-in: push, open the pull request with
     every verdict, wait for CI and the gate, then merge it (repos the fleet merges) or leave it
@@ -642,15 +713,7 @@ def cmd_ship(a):
             return
         if state == "CLOSED":
             die(f"{sh['url']} was closed without merging: ask Kyle before reopening it")
-    full = git(wt, "rev-parse", head)
-    there = (git(wt, "ls-remote", "origin", f"refs/heads/{branch}").split() or [None])[0]
-    if there and there != full and subprocess.run(["git", "-C", wt, "merge-base", "--is-ancestor", there, full]).returncode:
-        # A rebase (a stack's base merged): replace only the lane's own branch, and only if it
-        # still holds what this fleet last pushed.
-        git(wt, "push", f"--force-with-lease=refs/heads/{branch}:{there}", "origin", f"{full}:refs/heads/{branch}")
-        log(w, f"{a.lane}: rebased branch pushed over {there[:9]}")
-    elif there != full:
-        git(wt, "push", "origin", f"{full}:refs/heads/{branch}")
+    push_head(w, a.lane, wt, head, branch)
 
     # The pull request: open it once, with the builder's description and every verdict.
     if not sh.get("pr"):
@@ -1152,6 +1215,7 @@ def main():
     s.add_argument("--max-fix-rounds", type=int, default=3); s.add_argument("--used-for", default=None)
     s.add_argument("--builds-with", choices=list(OTHER), default=None); s.set_defaults(f=cmd_flow_save)
 
+    s = sub.add_parser("preview"); s.add_argument("work"); s.add_argument("lane"); s.add_argument("--wait", type=int, default=900); s.set_defaults(f=cmd_preview)
     s = sub.add_parser("ship"); s.add_argument("work"); s.add_argument("lane"); s.set_defaults(f=cmd_ship)
     s = sub.add_parser("lead"); s.add_argument("work"); s.add_argument("--on", help="machine (default: the project's run.machine; '' for here)")
     s.set_defaults(f=cmd_lead)

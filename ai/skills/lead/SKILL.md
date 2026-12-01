@@ -27,6 +27,9 @@ Every check-in (wake every 10 to 15 minutes while lanes run; use your scheduler 
      looks like, the contracts, the head sha and range to review, the verdicts so far (for a
      fix round) and the project's gate commands. The tool adds the rules, the role and the
      flow's builder lens and each station's skills, and refuses a review on the builder's model.
+   - **design or QA review on a repo with a `preview`:** `$F preview <work> <lane>` first. It
+     pushes the head and waits for the Vercel preview; put both URLs ("after" and "before") and
+     the bypass variable's name in the brief. Never put the secret itself in a brief.
    - **fix round:** a review asked for changes. Brief the builder with every verdict's
      findings; `$F launch <work> <lane> --brief <file>` (it knows it's a fix round and reruns
      the reviews after).
