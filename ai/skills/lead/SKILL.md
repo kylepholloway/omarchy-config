@@ -35,9 +35,13 @@ Every check-in (wake every 10 to 15 minutes while lanes run; use your scheduler 
    - **ruling:** past the fix-round limit. `--step ruling` asks the architect; then apply it,
      re-scope, or ask Kyle.
    - **blocked:** read the result; answer `Needs lead:` yourself if you can, or ask Kyle.
-   - **done:** run the project's gate in the worktree, push the branch, open the PR with
-     `PR_BODY.md`, post the verdicts on it, update the tracker. Merges are Kyle's unless the
-     project's rules say otherwise.
+   - **approved** (every station): `$F ship <work> <lane>`. It checks the merge rule, pushes,
+     opens the PR into the repo's base with `PR_BODY.md`, posts every verdict on it, and reads
+     the gate (CI's required check). Run it again each check-in until it says `merged` (the
+     fleet merges it: `merge = "lead"`) or `kyle` (it reaches production; it waits in his
+     Inbox, and you move on). CI red or a failed gate: a fix round with the failure in the
+     brief, then the reviews again, then ship. Update the tracker when it merges. Never merge
+     a lane that has a `Needs Kyle:` waiting.
 3. Before a lane starts, check its `after`: contracts written to `contracts/<id>.md` and
    lanes it waits for done. Never start a dependent lane early.
 4. `$F log <work> "<one line>"` with what moved. Kyle reads the log through Dispatch;
@@ -61,7 +65,8 @@ question #n" arrives, act on it and log it.
 
 ## Rules
 
-Rules for you: you own GitHub and the tracker; agents never touch them. Never deploy,
-force-push or merge without Kyle. Every agent you start is a visible Herdr agent (the tool
+Rules for you: you own GitHub and the tracker; agents never touch them. You merge only through
+`factory ship` (staging and other non-production bases); never merge into production, promote
+staging, merge a release PR, deploy or force-push. Every agent you start is a visible Herdr agent (the tool
 does this); never do lane work in hidden subagents. Keep `lessons.md` in the work folder:
 what went wrong and the rule that came out of it.

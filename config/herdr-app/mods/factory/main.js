@@ -531,8 +531,8 @@ export default class Factory extends View {
 
   inbox(t) {
     const items = this.inboxItems();
-    if (!items.length) return [this.empty(t, "Nothing waits on you.", "Questions, blocked lanes, plans to approve and agents that need you show up here.")];
-    const look = { agent: ["?", t.blocked ?? t.ansi3], question: ["?", t.blocked ?? t.ansi3], blocked: ["!", t.ansi1], ruling: ["◆", t.ansi3], plan: ["✎", t.accent] };
+    if (!items.length) return [this.empty(t, "Nothing waits on you.", "Questions, blocked lanes, plans to approve, production merges and agents that need you show up here.")];
+    const look = { agent: ["?", t.blocked ?? t.ansi3], question: ["?", t.blocked ?? t.ansi3], blocked: ["!", t.ansi1], ruling: ["◆", t.ansi3], plan: ["✎", t.accent], merge: ["↑", t.ansi2 ?? t.accent] };
     return items.map((it, i) => {
       const [glyph, color] = look[it.kind] ?? ["·", t.dim];
       const open = () => {
@@ -542,6 +542,7 @@ export default class Factory extends View {
           return openDoc(it.open, "Plan", { work: it.work, dispatcher: w?.dispatcher });
         }
         if (it.kind === "ruling") return openMap(it.work, it.title);
+        if (it.url) return exec("open", [it.url]).catch(() => {});
         if (it.open) openDoc(it.open, it.step ? `${it.step} result` : "Result");
       };
       return h_flex().id(`inbox-${i}`).gap(10).px(10).py(9).rounded(8).items_start().cursor_pointer()

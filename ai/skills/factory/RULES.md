@@ -113,7 +113,15 @@ lockfiles, and agent or rules files. If a change is bigger or riskier than its s
 A pull request merges only when every required stage for its size has approved the current head
 (or a verified "range-diff clean at <sha>" bridges it), every blocking finding is resolved, and
 the repository's gate passes. A missing stage, `CHANGES REQUESTED` or `ESCALATE` blocks it.
-Merges are Kyle's unless the project's rules say otherwise.
+
+- **The fleet merges its own work** when the rule holds, into the repository's base branch
+  (staging where there is one), wherever the project file says `merge = "lead"`. Cross-model
+  review, Security and CI are the approval; nothing goes to Kyle for a routine merge.
+- **Production is Kyle's.** Where merging reaches production (`merge = "kyle"`), the lead leaves
+  the approved, green pull request for him. Promotions (staging into main) and release pull
+  requests are never fleet work.
+- **Always Kyle** (rule 3) still holds: a change that needs him waits for his explicit approval
+  before it merges, wherever it lands.
 
 ## Run cheaply
 

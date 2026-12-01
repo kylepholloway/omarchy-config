@@ -70,18 +70,32 @@ Codex worker's brief. The role is written once and works for both.
 
 Each project keeps its own specifics in a **project file**, so the shared parts stay generic:
 
-```yaml
-# <project>/.factory/project.yaml  (Archway: in archway-brain)
-name: Archway
-tracker: { kind: github, repo: archway-technologies/archway-brain, project: 3 }
-repos:
-  extractors: { path: ~/Documents/Work/archway/archway-extractors, base: main }
-  platform:   { path: ~/Documents/Work/archway/archway-platform,   base: staging }
-gates:            # must pass before any push; the fleet's sync-push.sh, generalized
-  extractors: [build, "npm test", fixtures, manifest-guard, no-conflict-markers, gitleaks]
-rules: archway-brain/fleet/OPERATING.md
-never: [deploy, force-push, merge without Kyle]
+```toml
+# ai/skills/factory/projects/archway.toml (trimmed)
+name = "Archway"
+tracker = { kind = "github", repo = "archway-technologies/archway-brain" }
+rules = "archway-brain/fleet/RULES.md"
+run = { machine = "vm-ai" }
+ci_check = "CI gate"
+
+[repos.platform]
+path = "archway-platform"
+base = "staging"      # PRs target staging
+merge = "lead"        # the fleet merges once every stage approved and CI is green
+gate = "ci"
+
+[repos.cockpit]
+path = "archway-cockpit"
+base = "main"         # merging deploys production
+merge = "kyle"        # so the approved, green PR waits for Kyle
 ```
+
+**Shipping.** When every station has approved a lane, the lead runs `factory ship` each check-in:
+it checks the merge rule, pushes, opens the PR into the repo's base with the builder's
+description, posts every verdict on it, and reads CI's required check. Green and
+`merge = "lead"`: it squash-merges (`--match-head-commit`), cleans up the worktree and logs it.
+Green and `merge = "kyle"`: the PR waits in Kyle's Inbox as "ready to merge (production)". Red:
+a fix round. Promotions (staging into main) and release PRs are always Kyle's.
 
 ## Flows: one per kind of work, and how work is routed
 
@@ -122,7 +136,7 @@ other model from the one that built the lane (Codex built, so Claude reviews, an
 way round). The launcher checks who built the lane and refuses a reviewer of the same model.
 Ideas from Muster: a step finishes only when its file says so (`Status: FINAL`,
 `Verdict: APPROVED`), and a PR loop step (fix failed checks and review comments, one round at
-a time, until Kyle merges) can end any flow.
+a time, until it merges) can end any flow.
 
 ## The plan Kyle approves
 
@@ -287,6 +301,7 @@ piece of work. Nothing it uses is moved or changed until then.
 | Nine roles, adding the **debugger** (after two failed fix rounds, the other model finds the root cause before anyone patches a third time; `FINDINGS:`) | `ai/agents/` | Built |
 | House skills: **house-style** (American English, plain words, dates) on every builder and docs station; **fleet-briefs** (how a lead writes each kind of brief) | `ai/skills/` | Built |
 | Universal engineering skills on the stations that need them: **engineering-standards** (builders, reviewers, architect, design and data review), **testing-discipline** (builders, QA, workflow review), **security-practice** (security, data review) | `ai/skills/`, `flows/` | Built |
+| **Ship and merge** (November 30, 2026): `factory ship` pushes, opens the PR with every verdict, waits for CI, and merges into staging (or any base marked `merge = "lead"`); production bases wait for Kyle as an Inbox item. Kyle sees only questions, Always-Kyle decisions and production merges | `factory ship`, `projects/*.toml` (`base`, `merge`, `gate`, `ci_check`) | Built |
 | **Dispatch and lead.** Dispatch is Kyle's desk on the laptop (plans, Plan view, approval, then `factory lead` starts the lead; triage: status, Inbox, answers). The lead runs the fleet (check-ins, launches, fix rounds, PRs) and asks Kyle only with `factory ask`; Dispatch replies with `factory answer`, which reaches the lead's session. The FLEET tag moves to the lead | skills `dispatch`, `lead`; `factory lead`, `ask`, `answer` | Built (the lead starts here until remote launch lands, then on the homelab) |
 | Full size: the panel's expand button opens the Factory as a tab | | Built |
 | Trackers, the dispatcher's ticket creation, home server | | Not yet |
