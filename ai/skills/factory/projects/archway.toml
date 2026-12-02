@@ -4,7 +4,11 @@ space = "Archway"                     # the Herdr space agents start in
 tracker = { kind = "github", repo = "archway-technologies/archway-brain" }
 rules = "archway-brain/fleet/RULES.md"  # relative to the project folder
 run = { machine = "vm-ai" }
-ci_check = "CI gate"                  # the required check on every repo (cockpit names its own)            # leads and agents run on the homelab
+ci_check = "CI gate"                  # the required check on every repo (cockpit names its own)
+commit_style = "conventional"         # commitlint: type(scope): subject, 100 characters or fewer
+# Copied into every lane's .fleet/context/ (a plan adds the lane's own: call-site and order docs, rulings).
+context = ["archway-brain/knowledge/CODE_QUALITY.md", "archway-brain/knowledge/TESTING.md",
+           "archway-brain/knowledge/SECURITY_POSTURE.md", "archway-brain/knowledge/GLOSSARY.md"]
 
 [folder]                              # the project folder, per machine (hostname -s)
 kyle = "~/Documents/Work/archway"
@@ -14,12 +18,16 @@ ai = "~/work/archway"              # the homelab (vm-ai); Linux paths are case-s
 # Each repo: the branch PRs target, who merges (lead: the fleet merges once every stage approved
 # and CI is green; kyle: merging reaches production, so the PR waits for Kyle), and the gate
 # ("ci": the required check, named by ci_check, green on the PR's head).
+# setup: what the lead runs in a new worktree and in the read-only base copy (Codex can't install).
+# prepush: the lead's full local gate before every push, from the repo's CI (no secrets, no DB).
 # Promotions (staging into main) and release PRs are never fleet work: Kyle runs them.
 [repos.platform]
 path = "archway-platform"
 base = "staging"                 # merging deploys staging
 merge = "lead"
 gate = "ci"
+setup = ["pnpm install --frozen-lockfile"]       # next build needs Doppler; the gate below doesn't
+prepush = ["pnpm lint", "pnpm typecheck", "pnpm format:check", "pnpm test:server", "pnpm test:unit"]
 preview = { vercel = "archway-platform", bypass_env = "VERCEL_BYPASS_PLATFORM" }   # factory preview: the PR's Vercel preview
 
 [repos.workflows]
@@ -27,12 +35,18 @@ path = "archway-workflows"
 base = "staging"                 # merging builds the worker and deploys it to staging
 merge = "lead"
 gate = "ci"
+setup = ["pnpm install --frozen-lockfile", "pnpm build"]
+prepush = ["pnpm typecheck", "pnpm lint", "pnpm test --passWithNoTests=false"]
 
 [repos.extractors]
 path = "archway-extractors"
 base = "main"                    # merging only updates the release PR; publishing is Kyle's
 merge = "lead"
 gate = "ci"
+setup = ["pnpm install --frozen-lockfile", "pnpm build"]
+prepush = ["pnpm format:check", "pnpm typecheck", "pnpm build", "node --test scripts/ci/*.test.mjs",
+           "pnpm test", "pnpm test:fixtures", "node scripts/ci/manifest-versions.mjs origin/main HEAD"]
+context = ["archway-brain/knowledge/engine/STAGE_GATE.md", "archway-brain/knowledge/engine/EXTRACTION.md"]
 
 [repos.brain]
 path = "archway-brain"
@@ -45,12 +59,16 @@ path = "archway-design-system"
 base = "main"                    # merging deploys the docs site to production
 merge = "kyle"
 gate = "ci"
+setup = ["pnpm install --frozen-lockfile", "pnpm build"]
+prepush = ["pnpm format:check", "pnpm lint", "pnpm typecheck", "pnpm test", "pnpm build"]
 
 [repos.cockpit]
 path = "archway-cockpit"
 base = "main"                    # merging deploys production on Vercel
 merge = "kyle"
 gate = "ci"
+setup = ["pnpm install --frozen-lockfile"]
+prepush = ["pnpm typecheck", "pnpm lint", "pnpm test", "pnpm build", "pnpm verify:invariants"]
 ci_check = "gates (typecheck · lint · test · build · invariants)"
 preview = { vercel = "archway-cockpit", bypass_env = "VERCEL_BYPASS_COCKPIT" }   # factory preview: the PR's Vercel preview
 
@@ -59,4 +77,6 @@ path = "archway-marketing"
 base = "main"                    # merging deploys the site to production on Vercel
 merge = "kyle"
 gate = "ci"
+setup = ["pnpm install --frozen-lockfile"]
+prepush = ["pnpm build"]
 preview = { vercel = "archway-marketing", bypass_env = "VERCEL_BYPASS_MARKETING" }   # factory preview: the PR's Vercel preview

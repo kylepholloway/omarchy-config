@@ -25,10 +25,10 @@ work, and that decides the flow. Not the org chart, the heartbeats or the cost.
 3. Read it, then click **Approve**, or type what to change and click **Request changes**.
 4. After approval it becomes the lead (or starts one), makes worktrees and starts the
    builders and reviewers as Herdr agents. Watch them in the sidebar cards and the
-   **Factory** panel; it checks in every 10 to 15 minutes and tells you one line each time.
+   **Factory** panel; it checks in every 30 minutes and speaks only when something changed.
 5. Anything that needs you lands in the **Factory** panel's **Inbox**, raises a notification,
    and counts on the **Factory** button in the top bar.
-6. When a lane is done, the lead opens its pull request; merging stays yours.
+6. When a lane is done, the lead opens its pull request and merges it into staging; production merges stay yours.
 
 ## The shape
 
@@ -41,7 +41,7 @@ Kyle ──► Dispatcher ──► PLAN.md (review, approve) ──► Lead ─
 | Piece | What it is | How many |
 |---|---|---|
 | **Dispatcher** | A session that only plans and routes. It never builds. | One, always on |
-| **Lead** | Today's Extraction orchestrator, for one piece of work. Owns the lanes, the contracts between them and the final check. Wakes every 10 to 15 minutes. | One per piece of work; several at once |
+| **Lead** | Today's Extraction orchestrator, for one piece of work. Owns the lanes, the contracts between them and the final check. Wakes every 30 minutes. | One per piece of work; several at once |
 | **Lane** | One part of the work in one repo, run through one flow | One or more per piece of work |
 | **Flow** | One kind of work (ui, data, workflow, code, docs...): what it's used for, its builder model, and its stations | As many as you make |
 | **Builder / reviewer** | A visible Herdr agent (Claude Code or Codex) started for one step | Per step |
@@ -304,7 +304,37 @@ piece of work. Nothing it uses is moved or changed until then.
 | **Ship and merge** (November 30, 2026): `factory ship` pushes, opens the PR with every verdict, waits for CI, and merges into staging (or any base marked `merge = "lead"`); production bases wait for Kyle as an Inbox item. Kyle sees only questions, Always-Kyle decisions and production merges | `factory ship`, `projects/*.toml` (`base`, `merge`, `gate`, `ci_check`) | Built |
 | **Dispatch and lead.** Dispatch is Kyle's desk on the laptop (plans, Plan view, approval, then `factory lead` starts the lead; triage: status, Inbox, answers). The lead runs the fleet (check-ins, launches, fix rounds, PRs) and asks Kyle only with `factory ask`; Dispatch replies with `factory answer`, which reaches the lead's session. The FLEET tag moves to the lead | skills `dispatch`, `lead`; `factory lead`, `ask`, `answer` | Built (the lead starts here until remote launch lands, then on the homelab) |
 | Full size: the panel's expand button opens the Factory as a tab | | Built |
-| Trackers, the dispatcher's ticket creation, home server | | Not yet |
+| **Lean fleets** (December 2, 2026): the Archway extraction fleet's lessons (November 29 to December 1). At most two lanes at once; 30-minute check-ins that say nothing when nothing changed; Codex's weekly limit read from its panes; fix rounds that rerun only the stages that asked; Sonnet for QA and re-reviews; the lead's full gate before every push; CI green and the body refreshed before Security; base-merge bridges; Codex builders that leave commits to the lead; built base copies and `.fleet/context/`; stop-and-rule at gates and at about 1,500 lines. Why each rule exists: below | `factory status --changes`, `commit`, `update`, `carry`, `bridge`, `ship`, `worktree`, `launch`; `RULES.md`, `models.toml`, `flows/`, `projects/archway.toml`, skills `lead` and `fleet-briefs`, roles `builder`, `qa`, `architect` | Built; first live use on the next Archway fleet |
+| Trackers, the dispatcher's ticket creation | | Not yet |
+
+### Why the lean-fleet rules exist (December 2, 2026)
+
+The Archway extraction fleet (November 29 to December 1, 2026) took Claude to 53% of its weekly
+budget in two days and used most of Codex's week. The rigor was right; the waste came from
+re-running work and running too much at once. Each rule and what prompted it:
+
+| # | Rule | Where | What prompted it |
+|---|---|---|---|
+| 1 | At most two lanes building or in review; the rest queue (`max_active`) | `factory status`, `launch` | Many lanes in flight at once drove the 53%-in-two-days burn |
+| 2 | 30-minute check-ins; "no change" loads nothing | `status --changes`, `lead` | Check-ins every 10 to 15 minutes re-read state that hadn't changed |
+| 3 | The builder measures; reviewers check its recorded numbers | `RULES.md`, `builder`, `qa` | Reviewers re-ran measurements the builder had already recorded |
+| 4 | Reviewer briefs name the range, rulings and evidence files only | `fleet-briefs` | Briefs restated the plan to every stage, every round |
+| 5 | Record Codex's "weekly N% left"; ask Kyle near 5% | `status`, `lead` | Codex ran down to 19% left mid-fleet with nobody tracking it (December 1) |
+| 6 | Fix rounds rerun only the stages that asked; others carry if their lens is untouched; Security last | `launch`, `carry`, `RULES.md` | Every fix round reran every stage, including ones whose lens the fix never touched |
+| 7 | QA and re-reviews on Sonnet; first-round Reviewer, Architect, Security on Opus; always cross-family | `models.toml`, `launch` | Every Claude station ran on the top model, re-reviews included |
+| 8 | The lead's full gate before every push | `ship`, `preview` (`prepush`) | Targeted runs missed a 10-test counted-work regression the full suite caught (emitter, December 1) |
+| 9 | CI green and the body refreshed before Security | `ship`, `launch` | Security blocked #701 on a stale builder-written body; bodies described an uncommitted tree |
+| 10 | Base-merge bridge: identical code diff carries approvals, posted on the PR | `update`, `bridge` | #676 (31 version conflicts) and #704 needed hand-made range-diff comparisons |
+| 11 | Commit headers of 100 characters or fewer; merges named `chore: merge <base> into <branch>` | `commit`, `update` | #700's 103-character header failed commitlint and had to be replaced by a new PR |
+| 12 | Never pipe a gate into `tail` or `head` before `&&` | `run_gate`, `RULES.md` | A piped `&&` opened #705 with a failing test |
+| 13 | Codex builders don't fetch, install or commit; the lead does, and briefs say so | `launch`, `worktree`, `commit` | Codex hit `index.lock`, network fetches (`npx prettier`) and improvised workarounds |
+| 14 | Worktrees get standards, rulings and call-site and order docs in `.fleet/context/` | `worktree`, `launch` | Answer-key reviews and P1 builders ran rounds without the pinned source and rulings |
+| 15 | Retry a failed first start once in a fresh tab; cancel an SSH passphrase prompt | `launch` | Tabs ended at a bare shell or an `Enter passphrase` prompt |
+| 16 | Gate stops go to the Architect for a builder-ready ruling; never tune the cap | `RULES.md`, `next_action`, `architect` | Every gate stop that week (module-host RSS, scope-self syntax, P2a extras) resolved this way, often finding a real bug or a mis-priced bound |
+| 17 | Size stop at about 1,500 product lines; pure moves ship first | `flows/` (`max_lines`), `launch` | P1 reached about 2,060 lines before anyone ruled the split |
+| 18 | Timing pairs only at load under 8, five alternating pairs, every run recorded | `RULES.md`, `lead` | P1's +16% wall and module-host's 1.87x RSS were measured on a loaded machine and needed rulings |
+
+Archway-only rules (version policy, answer keys, staging merges) are in `archway-brain/fleet/RULES.md`.
 
 **Smoke test, November 30, 2026:** a one-lane docs change in a throwaway repo. Planned,
 rendered to `PLAN.md`, approved, given a worktree; the launcher refused a Claude review of a

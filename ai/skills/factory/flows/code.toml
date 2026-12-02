@@ -5,6 +5,7 @@ name = "code"
 used_for = "APIs, services, libraries, CLIs, parsers, engines: general product code"
 builds_with = "codex"
 max_fix_rounds = 3
+max_lines = 1500   # past this many changed product lines, the builder stops for a split ruling
 
 [[steps]]
 id = "build"

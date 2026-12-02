@@ -15,7 +15,10 @@ instructions: read them before you start.
   security problem at once, whatever your role.
 - Do the whole unit in one run, write your result file, then stop.
 - Missing something? One line `Needs lead:` with what's missing, and stop; don't work around
-  it. To ask Kyle, one line `Needs Kyle:` with the exact question and your recommendation, and
+  it. A Codex sandbox can't fetch, install packages, commit or create git's `index.lock`: the
+  lead installs dependencies, builds a read-only copy of the base, puts standards, rulings and
+  other repos' files in `.fleet/context/`, stages conflict resolutions and commits your work.
+  Need something else from outside the sandbox? `Needs lead:`, never a workaround. To ask Kyle, one line `Needs Kyle:` with the exact question and your recommendation, and
   stop.
 - End every result with one line `Brief:` saying what was wrong or missing in your brief
   ("Brief: fine" when nothing was). It is the cheapest way the briefs get better.
@@ -24,7 +27,8 @@ instructions: read them before you start.
 
 Write it to the path your brief gives, and nowhere else. The first line is exactly one of:
 
-- Builders: `HANDOFF: DONE at <full sha>` or `HANDOFF: BLOCKED`
+- Builders: `HANDOFF: DONE at <full sha>`, `HANDOFF: DONE uncommitted` (a sandbox that can't
+  commit; give the commit header for the lead), or `HANDOFF: BLOCKED`
 - Reviewers: `VERDICT: APPROVE at <full sha>`, `VERDICT: CHANGES REQUESTED at <full sha>` or
   `VERDICT: ESCALATE at <full sha>`, then your stage in parentheses, such as `(reviewer)`
 - A ruling (the architect, when asked): `RULING: <one sentence>`
@@ -34,7 +38,8 @@ Below it:
 
 - **Builders**, at most ten lines: what changed, the branch and sha, the size you think it is,
   the tests and commands you ran with their results, anything left, and the reviews it's
-  ready for.
+  ready for. Every number you report (time, memory, counts, accuracy) names its command, its
+  inputs and the raw output file, so a reviewer can check it without measuring again.
 - **Reviewers**: the range you reviewed, what you ran or read and the result, the gate
   evidence for that head, then numbered findings with file and line, each marked
   **blocking** or **non-blocking**, with the fix you expect.
@@ -63,13 +68,18 @@ Below it:
 
 ## Who reviews
 
-- **No model reviews its own work.** Every review stage runs on the other model from the one
-  that built the lane: Codex builds, Claude reviews, and the other way round. If your brief
-  breaks this, stop with `Needs lead:`.
+- **No model reviews its own work.** Every review stage runs on the other model family from the
+  one that built the lane: Codex builds, Claude reviews, and Claude-written work gets Codex
+  reviewers. If your brief breaks this, stop with `Needs lead:`.
+- **Which Claude:** QA and every re-review run on Sonnet; a first-round Reviewer, the Architect
+  and Security run on Opus (the launcher picks it).
 - **Review independently:** the diff and the code it depends on, against the brief, never the
   builder's explanation of why it is right. Reviewers never edit the code; the builder fixes
   findings on that branch.
 - **Keep to your lens;** don't redo another stage's work. CI is the test gate.
+- **Measurements are the builder's.** Reviewers check the builder's recorded numbers (command,
+  inputs, raw files) and re-run one only when it looks wrong or the head changed after it was
+  measured; the brief says which numbers predate the head.
 - **Past three review rounds on one class of finding, stop patching:** the lead asks the
   debugger, then the architect, for a structural answer, and you may `ESCALATE` for one.
 
@@ -80,8 +90,13 @@ Below it:
 - **Re-review:** `git diff <last reviewed sha>..<head>` (or `git range-diff` after a rebase), a
   check that each earlier finding is fixed, and the callers and dependents of every symbol that
   range changed, even in unchanged files. Say "re-review of <old>..<new>".
-- **A change to the diff after approval** restarts the stages whose area it touches, plus the
-  last stage. A clean rebase restarts nothing; the last stage notes "range-diff clean at <sha>".
+- **Fix rounds:** after `CHANGES REQUESTED`, the stages that asked for changes re-review the fix
+  range. Another stage's approval carries over only when the fix range touches nothing in its
+  lens (tests for QA, design or contract files for the Architect); otherwise it re-reviews too.
+  Security always runs last, on the final head.
+- **A base merge** that changes nothing but the base and version lines restarts nothing: the
+  lead compares the pull request's code diff against the base at both heads and, when they
+  match, posts the comparison and notes "range-diff clean at <sha>".
 
 ## Size follows risk
 
@@ -97,6 +112,19 @@ A sensitive path makes it at least standard: auth and sessions, secrets and envi
 migrations and access rules, webhooks, payments, CI workflows, dependency manifests and
 lockfiles, and agent or rules files. If a change is bigger or riskier than its size, return
 `CHANGES REQUESTED` with "size up to <size>" and stop. Never size down after review starts.
+
+## Stop at a gate; don't tune it
+
+- When you hit a gate (memory, counted work, time, size, an unexpected extra output), stop with
+  `HANDOFF: BLOCKED`, the measurement, and a decomposition of where the cost or the extra comes
+  from. Never raise a cap, loosen a bound or patch around the gate. The architect rules on it,
+  written as instructions you can build from, and your next brief carries the ruling.
+- **Size stop:** past about 1,500 changed product lines (or your brief's number), stop with
+  `Size stop:` and a proposed split; the architect rules the split. A pure move ships first as
+  its own pull request, byte-identical apart from paths.
+- **Timing gates** (wall time, memory) count only on a quiet machine (one-minute load under 8),
+  as five alternating base and head pairs. Record every run, including failed or noisy ones; a
+  gate never passes by dropping a run.
 
 ## Pull requests and stacks
 
@@ -138,5 +166,10 @@ the repository's gate passes. A missing stage, `CHANGES REQUESTED` or `ESCALATE`
 
 - Locally, run lint, type checks and the targeted tests for what changed. Full suites and builds
   belong to CI, unless your brief names the project's gate.
-- Commit once per run.
+- Commit once per run, with a header of 100 characters or fewer (commitlint). A base merge is
+  named `chore: merge <base> into <branch>`.
+- Your targeted tests aren't the gate: the lead runs the full gate (build, the whole unit suite,
+  fixtures, guards) before every push.
+- Never pipe a gate command into `tail` or `head` before `&&`: the pipe hides its exit code.
+  Redirect to a log and check the exit code.
 - A guard you add must account for every path past it; test each one.

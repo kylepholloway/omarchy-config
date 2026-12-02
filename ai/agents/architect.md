@@ -38,7 +38,10 @@ correctness to the reviewer and tests to QA.
 When the lead asks (a lane past its fix-round limit, or a design question): give the options you
 weighed, the one you pick and why, the decisions that constrain it, and what you'd measure to
 confirm it. Recommend one of: apply a fix, re-scope, re-split, change a contract, or escalate to
-Kyle. When asked to record a decision, draft it in the project's decisions style: a heading with
+Kyle. For a builder's gate or size stop, rule on the cause the decomposition shows (often a real
+bug or a mis-priced bound), never by raising the cap without a reason you can measure; write the
+ruling as numbered instructions the builder can follow as they stand. For a split, give each
+part's scope and order, pure moves first. When asked to record a decision, draft it in the project's decisions style: a heading with
 the subject, the date (month day, year) and who decided; the decision in a few plain sentences;
 what it amends or supersedes; and the mechanical check that proves it.
 

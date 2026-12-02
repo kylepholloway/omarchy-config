@@ -9,11 +9,16 @@ The lead (a Claude session) decides; this tool does the bookkeeping and the laun
   factory approve <work>                       Kyle approved: make the lanes from the plan
   factory ls                                   every piece of work, every project
   factory status <work>                        read results, update state, show each lane
+  factory status <work> --changes              the same, but only what changed since the last --changes
   factory worktree <work> <lane>               a git worktree and branch for the lane
   factory launch <work> <lane> --brief FILE    start the lane's next step as a Herdr agent
-           [--step ID] [--cwd DIR]             (the cross-model rule is enforced here)
+           [--step ID] [--cwd DIR]             (the cross-model rule and the lane cap are enforced here)
+  factory commit <work> <lane> -m HEADER       commit the builder's work in the lane's worktree (Codex can't)
+  factory update <work> <lane>                 merge the base into the lane ("chore: merge <base> into <branch>")
+  factory carry <work> <lane> <step>...        a fix round left these stages' lens alone: keep their approvals
+  factory bridge <work> <lane>                 the head moved only by a base merge: compare, carry approvals, comment
   factory preview <work> <lane>                push the lane, wait for its Vercel preview URL (for design/QA)
-  factory ship <work> <lane>                   approved lane: push, PR with verdicts, CI, merge (or ready for Kyle)
+  factory ship <work> <lane>                   pre-push gate, push, PR with verdicts, CI before Security, merge
   factory lead <work>                          start the fleet's lead session (after approval)
   factory ask <work> <question> [--lane L]     the lead asks Kyle (his Inbox)
   factory answer <work> <n> <answer>           Dispatch sends Kyle's answer to the lead
@@ -27,6 +32,7 @@ Skillshare's link back to the repo.
 """
 import argparse
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -48,6 +54,23 @@ RESULT_LINE = re.compile(r"^(HANDOFF|VERDICT|RULING|FINDINGS):\s*(.*)$")
 SIZES = ["small", "standard", "high"]
 SIZE_ALIASES = {"trivial": "small", "small": "small", "standard": "standard", "medium": "standard",
                 "large": "high", "high": "high"}
+# Lanes building or in review at once, per fleet, unless the plan says otherwise (max_active).
+# Six parallel lanes took Claude to 53% of a week in two days (Archway, November 29 to December 1, 2026).
+MAX_ACTIVE = 2
+# Past this many changed product lines the builder stops and the architect rules the split.
+MAX_LINES = 1500
+# A line that only moves a version: a base merge or a bump changes these without changing code.
+VERSION_LINE = re.compile(r'^[+-]\s*"?[A-Za-z_]*[Vv]ersion"?\s*[:=]\s*"?v?\d+\.\d+\.\d+[^"\s,]*"?,?\s*$')
+# What each review stage looks at. A fix round that touches none of a stage's files leaves its
+# approval standing (factory carry); touching any means it reviews again. Security always reruns.
+LENS = {
+    "qa": r"(^|/)(tests?|__tests__|specs?|fixtures?|e2e)(/|$)|\.(test|spec)\.[a-z]+$",
+    "architect": r"(^|/)(contracts?|docs|design|adr|decisions)(/|$)|\.md$|(^|/)(types?|schema|interfaces?)\.[a-z]+$",
+    "design-reviewer": r"\.(tsx|jsx|css|scss|sass|vue|svelte|astro|html|svg)$|(^|/)(components|styles|ui)(/|$)",
+    "data-reviewer": r"(^|/)(migrations?|sql|schema|db)(/|$)|\.(sql|prisma)$",
+    "workflow-reviewer": r"(^|/)(workflows?|activities|worker)(/|$)",
+    "reviewer": r"^(?!.*\.md$)",   # any code at all
+}
 
 
 def size_of(value):
@@ -279,6 +302,125 @@ def close_tab_of(terminal):
                 return
 
 
+def same(a, b):
+    """Two shas name the same commit (either may be abbreviated)."""
+    return bool(a and b) and (a.startswith(b) or b.startswith(a))
+
+
+def dirty(wt):
+    """Uncommitted changes in a worktree (.factory/ and .fleet/ are excluded from git)."""
+    if not wt or not Path(wt).exists():
+        return False
+    r = subprocess.run(["git", "-C", str(wt), "status", "--porcelain"], capture_output=True, text=True)
+    return r.returncode == 0 and bool(r.stdout.strip())
+
+
+def exclude_in(wt, *names):
+    """Keep the factory's own folders (results, prompts, context) out of the lane's commits."""
+    r = subprocess.run(["git", "-C", str(wt), "rev-parse", "--git-common-dir"], capture_output=True, text=True)
+    if r.returncode:
+        return None
+    common = Path(r.stdout.strip())
+    common = common if common.is_absolute() else (Path(wt) / common).resolve()
+    ex = common / "info" / "exclude"
+    have = ex.read_text() if ex.exists() else ""
+    missing = [n for n in names if n not in have.split()]
+    if missing:
+        ex.parent.mkdir(exist_ok=True)
+        with open(ex, "a") as f:
+            f.write("\n" + "\n".join(missing) + "\n")
+    return common
+
+
+def plan_of(w):
+    return load_toml(w / "plan.toml") if (w / "plan.toml").exists() else {}
+
+
+def plan_lane(w, lane):
+    return next((ln for ln in plan_of(w).get("lanes", []) if ln.get("id") == lane), {})
+
+
+def max_active(w):
+    return int(plan_of(w).get("max_active") or MAX_ACTIVE)
+
+
+def started(ls):
+    return any(s["status"] in ("running", "approved", "changes", "blocked") for s in ls["steps"])
+
+
+def active(ls):
+    """Building or in review: started, and not merged or handed to Kyle at its head."""
+    sh = ls.get("ship") or {}
+    finished = sh.get("status") in ("merged", "kyle") and sh.get("head") == ls.get("head")
+    return started(ls) and not finished
+
+
+def run_number(ls, step_id):
+    """How many times a step has been launched before (its earlier briefs)."""
+    return sum(1 for s in ls.get("runs", []) if s == step_id)
+
+
+def lens_hits(role, files):
+    pat = LENS.get(role)
+    if pat is None:
+        return None  # a stage with no known lens never carries on its own
+    return [f for f in files if re.search(pat, f)]
+
+
+def fill_context(w, ls, p, wt):
+    """Copy what a builder needs to read into <worktree>/.fleet/context/: the project's standards,
+    the lane's own context files (call-site and order docs), the contracts, and every ruling and
+    debug finding given on this lane. Missing context cost the Archway fleet several rounds."""
+    if not wt or not Path(wt).exists():
+        return []
+    ctx = Path(wt) / ".fleet" / "context"
+    ctx.mkdir(parents=True, exist_ok=True)
+    exclude_in(wt, ".fleet/", ".factory/")
+    repo = p.get("repos", {}).get(ls["repo"], {})
+    wanted = [*p.get("context", []), *repo.get("context", []), *plan_lane(w, ls["lane"]).get("context", [])]
+    copied, missing = [], []
+    for item in wanted:
+        src = Path(item).expanduser()
+        src = src if src.is_absolute() else (w / item if (w / item).exists() else p["root"] / item)
+        if src.is_file():
+            shutil.copy2(src, ctx / src.name)
+            copied.append(src.name)
+        else:
+            missing.append(item)
+    for c in sorted((w / "contracts").glob("*.md")):
+        shutil.copy2(c, ctx / f"contract-{c.name}")
+        copied.append(f"contract-{c.name}")
+    for r in sorted((w / "lanes" / ls["lane"] / "results").glob("result-*-*.md")):
+        if re.search(r"-(ruling|debug)-r\d+\.md$", r.name):
+            shutil.copy2(r, ctx / r.name.replace("result-", ""))
+            copied.append(r.name.replace("result-", ""))
+    if missing:
+        print(f"factory: context not found (fix the project or plan file): {', '.join(missing)}", file=sys.stderr)
+    return sorted(set(copied))
+
+
+# Codex shows "<N>% left" for its weekly limit in its status line.
+BUDGET = re.compile(r"week[^\n%]{0,40}?(\d{1,3})%\s*left|(\d{1,3})%\s*left[^\n]{0,20}week", re.I)
+
+
+def codex_budget(states):
+    """The lowest weekly limit any running Codex agent shows, or None."""
+    seen = []
+    for ls in states.values():
+        for s in ls["steps"]:
+            if s["status"] == "running" and s.get("model") == "codex" and s.get("agent"):
+                screen = subprocess.run(["hc", "read", s["agent"]], capture_output=True, text=True, timeout=20).stdout
+                for m in BUDGET.finditer(screen):
+                    seen.append(int(m.group(1) or m.group(2)))
+    return min(seen) if seen else None
+
+
+def fingerprint(ls):
+    sh = ls.get("ship") or {}
+    return json.dumps([ls.get("head"), ls.get("round"), sh.get("status"), sh.get("ci"), ls.get("queued"),
+                       [(s["id"], s["status"], s.get("sha"), s.get("note")) for s in ls["steps"]]])
+
+
 def refresh(w):
     """Copy results out of worktrees, read them, and move steps on. Returns lane states."""
     alive = live_terminals()
@@ -318,6 +460,10 @@ def next_action(st, fl):
     steps = st["steps"]
     if any(s["status"] == "blocked" for s in steps):
         s = next(s for s in steps if s["status"] == "blocked")
+        if s.get("role") == "builder":
+            return ("blocked at build: read its result. A gate or size stop goes to the architect "
+                    "(launch --step ruling with the stop and its decomposition), then relaunch build with the "
+                    "ruling; Needs lead: answer it; else ask Kyle")
         return f"blocked at {s['id']}: read its result, then ask Kyle or re-scope"
     if any(s["status"] == "running" for s in steps):
         s = next(s for s in steps if s["status"] == "running")
@@ -330,13 +476,33 @@ def next_action(st, fl):
                 return "ruling given: read it; apply it in a fix round (launch build), re-scope, or ask Kyle"
             return "past the fix-round limit: ask the architect for a ruling (factory launch --step ruling)"
         return f"fix round {st['round'] + 1}: launch build with the verdicts in the brief"
-    waiting = [s for s in steps if s["status"] == "waiting"]
-    if waiting:
-        return f"launch {waiting[0]['id']}"
+    if st.get("queued"):
+        return st["queued"]
+    head = st.get("head") or ""
     sh = st.get("ship") or {}
-    if sh.get("head") != st.get("head"):
+    if sh.get("head") != head:
         sh = {}  # shipped an older head; this one hasn't been
     pr = f"#{sh['pr']}" if sh.get("pr") else "the PR"
+    built = any(s.get("role") == "builder" and s["status"] == "approved" for s in steps)
+    if built and dirty(st.get("worktree")):
+        return "the builder left its work uncommitted: factory commit <work> <lane> -m '<header, 100 chars or fewer>'"
+    waiting = [s for s in steps if s["status"] == "waiting"]
+    first = [s for s in waiting if s.get("role") != "security"]
+    if first:
+        return f"launch {first[0]['id']}"
+    stale = [s["id"] for s in steps if s.get("review") and s["status"] == "approved"
+             and s.get("role") != "security" and s["id"] not in ("debug", "ruling") and not same(s.get("sha"), head)]
+    if stale:
+        return (f"{', '.join(stale)} approved an older head: factory carry <work> <lane> {' '.join(stale)} if the "
+                f"fix range left their lens alone, factory bridge if only a base merge moved it, else launch --step <id>")
+    if waiting:  # only Security is left: CI goes green and the body is refreshed first
+        if sh.get("status") == "red":
+            return f"CI red on {pr}: fix round (launch build with the failing check in the brief)"
+        if sh.get("status") == "gate":
+            return f"gate failed on {pr}: fix round (launch build with the gate output in the brief)"
+        if sh.get("ci") == "green":
+            return f"launch security (CI green and the body refreshed at {head[:9]} on {pr})"
+        return "factory ship: run the pre-push gate, push, refresh the PR body and get CI green before Security"
     return {"merged": f"merged ({pr})",
             "kyle": f"ready for Kyle to merge ({pr}, production): nothing to do",
             "pending": f"wait: CI is running on {pr}; factory ship again next check-in",
@@ -378,8 +544,8 @@ def gate_key(screen):
         return "enter" if "Trust and continue" in chosen else "down"
     if "Hooks need review" in screen or "t trust all" in screen:  # Codex hooks notice
         return "esc"
-    if "Enter passphrase" in screen:                             # a shell's ssh-agent prompt
-        return "ctrl+c"
+    if "Enter passphrase" in screen:                             # a shell's ssh-agent prompt: cancel it,
+        return "ctrl+c"                                          # never answer it
     return None
 
 
@@ -396,8 +562,8 @@ def clear_gates(terminal, seconds=90):
             time.sleep(2)
             continue
         if "didn't start because this folder isn't trusted" in screen:
-            print(f"factory: {terminal}: the agent refused the folder; start it again", file=sys.stderr)
-            return
+            print(f"factory: {terminal}: the agent refused the folder", file=sys.stderr)
+            return "failed"
         quiet += 1
         if quiet >= 4:
             return
@@ -458,7 +624,7 @@ def cmd_render(a):
              f"| **Status** | {'Approved' if st['status'] != 'planning' else 'Waiting for Kyle'} |", "|---|---|",
              f"| **Project** | {project(st['project'])['name']} |",
              f"| **Asked** | {plan.get('asked', '').strip()} |",
-             f"| **Size** | {plan.get('size', '')} · {n} lane{'' if n == 1 else 's'} |", "",
+             f"| **Size** | {plan.get('size', '')} · {n} lane{'' if n == 1 else 's'}, at most {int(plan.get('max_active') or MAX_ACTIVE)} at once |", "",
              "## What gets built", "", plan.get("summary", "").strip(), "",
              "## Lanes", "", "| Lane | Repo | Flow | Builds | Reviews | Steps |", "|---|---|---|---|---|---|"]
     for ln in plan.get("lanes", []):
@@ -532,14 +698,60 @@ def cmd_status(a):
     w = find_work(a.work)
     st = work_state(w)
     states = refresh(w)
-    print(f"{w.parent.name}/{w.name}  [{st['status']}]")
+    queue_lanes(w, states)
+    # Codex's weekly limit, from its panes: recorded at each check-in, and Kyle is asked near the end.
+    left = codex_budget(states) if not a.json else None
+    budget = None
+    if left is not None:
+        was = (st.get("budget") or {}).get("codex")
+        st["budget"] = {"codex": left, "at": now()}
+        write_json(w / "state.json", st)
+        if was is None or abs(was - left) >= 5 or (left <= 5 < was):
+            log(w, f"codex weekly limit: {left}% left")
+        budget = f"codex weekly: {left}% left" + (
+            "  ← nearly out: ask Kyle in one line to reset it (factory ask)" if left <= 5 else "")
     mark = {"waiting": "·", "running": "▶", "approved": "✓", "changes": "✗", "blocked": "!", "skipped": "-"}
+    seen_path = w / "seen.json"
+    seen = read_json(seen_path) if (a.changes and seen_path.exists()) else {}
+    shown = []
     for lane, ls in states.items():
+        fp = fingerprint(ls)
+        if a.changes and seen.get(lane) == fp:
+            continue
+        seen[lane] = fp
         fl = flow(ls["flow"])
         steps = "  ".join(f"{mark[s['status']]} {s['id']}({s['model']})" for s in ls["steps"])
-        print(f"\n  {lane}  {ls['repo']}  round {ls['round']}\n    {steps}\n    next: {next_action(ls, fl)}")
+        shown.append(f"\n  {lane}  {ls['repo']}  round {ls['round']}\n    {steps}\n    next: {next_action(ls, fl)}")
+    if a.changes:
+        budget_changed = budget and seen.get("_budget") != budget
+        if budget:
+            seen["_budget"] = budget
+        write_json(seen_path, seen)
+        if not shown and not budget_changed:
+            print("no change")
+            return
+    print(f"{w.parent.name}/{w.name}  [{st['status']}]  (at most {max_active(w)} lanes active)")
+    if budget and (not a.changes or budget_changed or shown):
+        print(budget)
+    for text in shown:
+        print(text)
     if a.json:
         print(json.dumps({"work": st, "lanes": states}, indent=2))
+
+
+def queue_lanes(w, states):
+    """Hold lanes that haven't started while the fleet already has max_active lanes going."""
+    cap = max_active(w)
+    going = [l for l, ls in states.items() if active(ls)]
+    for lane, ls in states.items():
+        q = None
+        if not started(ls) and len(going) >= cap:
+            q = f"queued: {len(going)} lanes active ({', '.join(going)}), at most {cap}; starts when one merges"
+        if ls.get("queued") != q:
+            ls["queued"] = q
+            if q is None:
+                ls.pop("queued")
+            write_json(w / "lanes" / lane / "state.json", ls)
 
 
 def cmd_worktree(a):
@@ -560,10 +772,60 @@ def cmd_worktree(a):
         if r.returncode:
             die(r.stderr.strip())
         log(w, f"{a.lane}: worktree {path} on {branch} from {start}")
+        # The lead prepares what a sandboxed builder can't: dependencies, and a built copy of the base.
+        run_gate(w, d, repo.get("setup", []), path, f"setup-{a.lane}")
     ls["worktree"] = str(path)
     ls["branch"] = branch
+    ls["base"] = base
+    if repo.get("setup") and not ls.get("base_checkout"):
+        ls["base_checkout"] = str(base_checkout(w, d, st["project"], ls["repo"], repo, src, base))
     write_json(d / "state.json", ls)
+    copied = fill_context(w, ls, p, path)
     print(path)
+    if ls.get("base_checkout"):
+        print(f"base checkout (built, read-only): {ls['base_checkout']}")
+    if copied:
+        print(f"context: {path / '.fleet' / 'context'} ({len(copied)} files)")
+
+
+def run_gate(w, d, cmds, cwd, tag):
+    """Run gate or setup commands one by one, each into its own log; stop at the first failure.
+    Never through a pipe: the exit code is the command's own (a `| tail` once hid a failure)."""
+    logs = d / "gates"
+    logs.mkdir(exist_ok=True)
+    for i, cmd in enumerate(cmds, 1):
+        path = logs / f"{tag}-{i}.log"
+        with open(path, "w") as f:
+            f.write(f"$ {cmd}\n")
+            f.flush()
+            r = subprocess.run(cmd, shell=True, cwd=str(cwd), stdout=f, stderr=subprocess.STDOUT, timeout=3600)
+        if r.returncode:
+            tail = "\n".join(path.read_text().splitlines()[-30:])
+            log(w, f"{d.name}: {tag}: `{cmd}` failed ({r.returncode}); log {path}")
+            die(f"{tag}: `{cmd}` exited {r.returncode} (full log: {path})\n{tail}")
+    return True
+
+
+def base_checkout(w, d, proj, key, repo, src, base):
+    """A built, read-only copy of the base for builders to compare against (git archive, then the
+    repo's setup commands). Shared by every lane on the same base commit."""
+    sha = git(src, "rev-parse", f"origin/{base}", check=False) or git(src, "rev-parse", base)
+    path = HOME / "bases" / proj / f"{key}-{sha[:12]}"
+    if (path / ".factory-ready").exists():
+        return path
+    if path.exists():
+        subprocess.run(["chmod", "-R", "u+w", str(path)], capture_output=True)
+        shutil.rmtree(path)
+    path.mkdir(parents=True)
+    arc = subprocess.run(["git", "-C", str(src), "archive", sha], capture_output=True)
+    if arc.returncode:
+        die(f"git archive {sha[:9]}: {arc.stderr.decode().strip()}")
+    subprocess.run(["tar", "-x", "-C", str(path)], input=arc.stdout, check=True)
+    run_gate(w, d, repo.get("setup", []), path, f"base-{key}-{sha[:9]}")
+    (path / ".factory-ready").write_text(sha + "\n")
+    subprocess.run(["chmod", "-R", "a-w", str(path)], capture_output=True)
+    log(w, f"{d.name}: base checkout {path} ({base} at {sha[:9]}), built")
+    return path
 
 
 def git(path, *args, check=True):
@@ -639,6 +901,7 @@ def cmd_preview(a):
     head, wt = ls.get("head"), ls.get("worktree")
     if not head or not wt:
         die("no build yet: nothing to preview")
+    prepush(w, d, ls, repo, wt, git(wt, "rev-parse", head))
     full = push_head(w, a.lane, wt, head, ls["branch"])
     deadline = time.time() + a.wait
     while True:
@@ -663,10 +926,82 @@ def cmd_preview(a):
         print(f"bypass: send header x-vercel-protection-bypass: ${pv['bypass_env']} (and x-vercel-set-bypass-cookie: true)")
 
 
+def prepush(w, d, ls, repo, wt, full):
+    """The lead's gate before any push: the worktree is exactly the head, no conflict markers, and
+    the repo's full local gate (build, the whole unit suite, fixtures, guards) passes. A builder's
+    targeted tests are not the gate: a targeted run missed a 10-test regression the full suite
+    caught. Runs once per head."""
+    rec = ls.get("prepush") or {}
+    if rec.get("sha") == full and rec.get("ok"):
+        return
+    if git(wt, "rev-parse", "HEAD") != full:
+        die(f"the worktree is at {git(wt, 'rev-parse', '--short', 'HEAD')}, not the head {full[:9]}")
+    if dirty(wt):
+        die("the worktree has uncommitted changes: commit them (factory commit) or set them aside first")
+    base = ls.get("base") or repo.get("base", "main")
+    git(wt, "fetch", "-q", "origin", base, check=False)
+    added = git(wt, "diff", "--no-color", f"origin/{base}...{full}", check=False).splitlines()
+    marks = [l for l in added if re.match(r"^\+(<{7}|>{7}|={7})( |$)", l)]
+    if marks:
+        die(f"conflict markers in the diff at {full[:9]}: {marks[0]}")
+    cmds = repo.get("prepush", [])
+    run_gate(w, d, cmds, wt, f"prepush-{full[:9]}")
+    ls["prepush"] = {"sha": full, "ok": True, "ran": cmds, "at": now()}
+    write_json(d / "state.json", ls)
+    if cmds:
+        log(w, f"{d.name}: pre-push gate passed at {full[:9]} ({len(cmds)} commands)")
+
+
+def version_changes(wt, base, head):
+    """Each version line the branch changes: [(file, old, new)]."""
+    out, f, old = [], None, {}
+    for line in git(wt, "diff", "-U0", "--no-color", f"origin/{base}...{head}", check=False).splitlines():
+        if line.startswith("+++ "):
+            f = line[6:] if line.startswith("+++ b/") else line[4:]
+        elif VERSION_LINE.match(line) and f:
+            val = re.search(r"\d+\.\d+\.\d+[^\"\s,]*", line)[0]
+            if line.startswith("-"):
+                old[f] = val
+            else:
+                out.append((f, old.pop(f, None), val))
+    return out
+
+
+def head_record(wt, ls, base, head, sh, check):
+    """The pull request's "Record at the head": what a reviewer or Kyle needs about the commit
+    that merges. Builder-written bodies describe the tree before it was committed."""
+    commits = git(wt, "log", "--no-merges", "--format=%h %s", f"origin/{base}..{head}", check=False).splitlines()
+    merges = git(wt, "log", "--merges", "--format=%h %s", f"origin/{base}..{head}", check=False).splitlines()
+    bumps = version_changes(wt, base, head)
+    lines = ["## Record at the head", "",
+             f"- Head: `{head}` on `{base}` at `{git(wt, 'merge-base', f'origin/{base}', head, check=False)[:12]}`",
+             f"- Commits ({len(commits)}):"] + [f"  - `{c}`" for c in commits[:30]]
+    if merges:
+        lines += [f"- Base merges: " + "; ".join(f"`{m}`" for m in merges)]
+    if bumps:
+        lines += [f"- Versions ({len(bumps)}):"] + [f"  - `{f}`: {o or 'new'} → {n}" for f, o, n in bumps[:40]]
+        if len(bumps) > 40:
+            lines += [f"  - and {len(bumps) - 40} more"]
+    lines += [f"- CI (`{check}`): {sh.get('status') if sh.get('status') in ('green', 'red', 'pending') else sh.get('ci', 'not read yet')}"]
+    gate = ls.get("prepush") or {}
+    if gate.get("sha") == head and gate.get("ran"):
+        lines += ["- Lead's pre-push gate, passed at this head: " + "; ".join(f"`{c}`" for c in gate["ran"])]
+    revs = []
+    for s in ls["steps"]:
+        if s.get("review") and s["status"] == "approved" and s["id"] not in ("debug", "ruling"):
+            how = (f", carried from `{s['carried_from'][:9]}`" if s.get("carried_from") else
+                   f", bridged from `{s['bridged_from'][:9]}`" if s.get("bridged_from") else "")
+            revs.append(f"{s['id']} ({s['model']}) at `{(s.get('sha') or '?')[:9]}`{how}")
+    if revs:
+        lines += ["- Approvals: " + "; ".join(revs)]
+    return "\n".join(lines)
+
+
 def cmd_ship(a):
-    """Carry an approved lane to merged, one call per check-in: push, open the pull request with
-    every verdict, wait for CI and the gate, then merge it (repos the fleet merges) or leave it
-    ready for Kyle (repos where merging reaches production). Safe to run again at any point."""
+    """Carry a lane to merged, one call per check-in: the pre-push gate, push, open the pull request
+    with every verdict, refresh its record, wait for CI, then merge it (repos the fleet merges) or
+    leave it ready for Kyle (repos where merging reaches production). When only Security is left,
+    it stops after CI: Security reviews a green head with a current body. Safe to run again."""
     w = find_work(a.work)
     st = work_state(w)
     d = lane_dir(w, a.lane)
@@ -684,22 +1019,27 @@ def cmd_ship(a):
         die("no build yet: nothing to ship")
 
     # The merge rule: every station that runs at this size approved, each review at this head.
+    # Before Security, the same with only Security still waiting: that run gets CI and the record.
+    pending = []
     for s in ls["steps"]:
         if s["status"] == "skipped" or s["id"] in ("debug", "ruling"):
             continue
         if s["status"] != "approved":
-            die(f"not ready: {s['id']} is {s['status']}")
-        sha = s.get("sha") or ""
-        if s.get("role") != "builder" and not (sha and (head.startswith(sha) or sha.startswith(head))):
-            die(f"not ready: {s['id']} approved {sha[:9] or '?'}, but the head is {head[:9]}; re-review it")
-    if git(wt, "rev-parse", "HEAD") != git(wt, "rev-parse", head):
-        die(f"the worktree is at {git(wt, 'rev-parse', '--short', 'HEAD')}, not the approved head {head[:9]}")
+            pending.append((s, f"{s['id']} is {s['status']}"))
+        elif s.get("role") != "builder" and not same(s.get("sha") or "", head):
+            pending.append((s, f"{s['id']} approved {(s.get('sha') or '?')[:9]}, but the head is {head[:9]}; "
+                               f"re-review it, or factory carry / bridge"))
+    for_security = bool(pending) and all(s.get("role") == "security" and s["status"] == "waiting" for s, _ in pending)
+    if pending and not for_security:
+        die(f"not ready: {pending[0][1]}")
+    full = git(wt, "rev-parse", head)
+    prepush(w, d, ls, repo, wt, full)
 
     base = ls.get("base") or repo.get("base", "main")
     branch = ls["branch"]
     if sh.get("head") != head:
         # A new head (a fix round): ship it fresh, on the same pull request, without reposting.
-        keep = {k: sh[k] for k in ("pr", "url", "posted") if k in sh}
+        keep = {k: sh[k] for k in ("pr", "url", "posted", "body") if k in sh}
         sh.clear()
         sh.update(keep, head=head)
     if sh.get("pr"):  # before pushing: never push again to a pull request that is finished
@@ -716,22 +1056,24 @@ def cmd_ship(a):
     push_head(w, a.lane, wt, head, branch)
 
     # The pull request: open it once, with the builder's description and every verdict.
+    builder_body = Path(wt) / "PR_BODY.md"
+    if builder_body.exists():
+        shutil.copy2(builder_body, d / "PR_BODY.md")  # it leaves with the worktree when the lane merges
+    intro = (d / "PR_BODY.md").read_text().strip() if (d / "PR_BODY.md").exists() else ls.get("title", a.lane)
+    footer = f"---\nFactory fleet `{st['project']}/{w.name}`, lane `{a.lane}` ({ls.get('size')}, flow {ls['flow']})."
     if not sh.get("pr"):
         found = gh(wt, "pr", "list", "--head", branch, "--state", "open", "--json", "number,url", check=False)
         found = json.loads(found or "[]")
         if found:
             sh.update(pr=found[0]["number"], url=found[0]["url"])
         else:
-            body = Path(wt) / "PR_BODY.md"
-            text = body.read_text().strip() if body.exists() else ls.get("title", a.lane)
-            text += f"\n\n---\nFactory fleet `{st['project']}/{w.name}`, lane `{a.lane}` ({ls.get('size')}, flow {ls['flow']})."
             title = ls.get("title") or a.lane
-            url = gh(wt, "pr", "create", "--base", base, "--head", branch, "--title", title, "--body", text)
+            url = gh(wt, "pr", "create", "--base", base, "--head", branch, "--title", title, "--body", f"{intro}\n\n{footer}")
             sh.update(pr=int(url.rstrip("/").rsplit("/", 1)[1]), url=url)
             log(w, f"{a.lane}: opened {url} into {base}")
     pr = str(sh["pr"])
 
-    # Every verdict at this head, posted verbatim once.
+    # Every verdict, posted verbatim once; then any bridge comparisons waiting for the PR.
     posted = set(sh.get("posted", []))
     for s in ls["steps"]:
         res = kept_result(w, a.lane, s)
@@ -740,13 +1082,15 @@ def cmd_ship(a):
         gh(wt, "pr", "comment", pr, "--body", Path(res).read_text().strip())
         posted.add(res)
     sh["posted"] = sorted(posted)
+    for note in ls.pop("comments", []):
+        gh(wt, "pr", "comment", pr, "--body", note)
 
     # The gate: CI's required check, else the project's commands run in the worktree.
     gate = repo.get("gate", "ci")
+    check = repo.get("ci_check") or p.get("ci_check") or "CI gate"
     if gate == "ci":
-        name = repo.get("ci_check") or p.get("ci_check") or "CI gate"
         checks = json.loads(gh(wt, "pr", "checks", pr, "--json", "name,bucket,link", check=False) or "[]")
-        mine = [c for c in checks if c["name"] == name]
+        mine = [c for c in checks if c["name"] == check]
         if not mine:
             sh["status"] = "pending"
         elif mine[0]["bucket"] == "pass":
@@ -757,15 +1101,26 @@ def cmd_ship(a):
             sh["status"] = "pending"
     else:
         sh["status"] = "green"
-        for cmd in (gate or []):
-            r = subprocess.run(cmd, shell=True, cwd=wt, capture_output=True, text=True, timeout=1800)
-            if r.returncode:
-                sh.update(status="gate", failed=cmd, output=(r.stdout + r.stderr)[-3000:])
-                break
+        try:
+            run_gate(w, d, gate or [], wt, f"gate-{full[:9]}")
+        except SystemExit:
+            sh.update(status="gate", failed="see the gate log in the lane's gates/ folder")
+    sh["ci"] = sh["status"] if sh["status"] in ("green", "red", "pending") else sh.get("ci")
 
-    if sh["status"] == "green":
+    # The body, refreshed from the head every time it changes: the builder's text, then the record.
+    body = f"{intro}\n\n{head_record(wt, ls, base, full, sh, check)}\n\n{footer}"
+    digest = hashlib.sha1(body.encode()).hexdigest()
+    if sh.get("body") != digest:
+        (d / "pr-body.md").write_text(body)
+        gh(wt, "pr", "edit", pr, "--body-file", str(d / "pr-body.md"))
+        sh["body"] = digest
+
+    if sh["status"] == "green" and for_security:
+        sh["status"] = "security"
+        log(w, f"{a.lane}: CI green at {head[:9]} and the body refreshed; Security next")
+    elif sh["status"] == "green":
         if merge_owner(repo, ls) == "lead":
-            gh(wt, "pr", "merge", pr, "--squash", "--delete-branch", "--match-head-commit", git(wt, "rev-parse", head))
+            gh(wt, "pr", "merge", pr, "--squash", "--delete-branch", "--match-head-commit", full)
             sh["status"] = "merged"
             sh["merged"] = now()
             log(w, f"{a.lane}: merged {sh['url']} into {base}")
@@ -774,7 +1129,162 @@ def cmd_ship(a):
             sh["status"] = "kyle"
             log(w, f"{a.lane}: {sh['url']} is green and approved; it reaches production, so Kyle merges it")
     write_json(d / "state.json", ls)
-    print(f"{a.lane}: {sh['status']} {sh.get('url', '')}" + (f"\n  failed: {sh['failed']}\n{sh['output']}" if sh["status"] == "gate" else ""))
+    print(f"{a.lane}: {sh['status']} {sh.get('url', '')}" + (f"\n  {sh['failed']}" if sh["status"] == "gate" else ""))
+
+
+CONVENTIONAL = re.compile(r"^[a-z]+(\([^)]+\))?!?: \S")
+
+
+def lane_ctx(a):
+    w = find_work(a.work)
+    st = work_state(w)
+    d = lane_dir(w, a.lane)
+    ls = refresh(w)[a.lane]
+    p = project(st["project"])
+    repo = p.get("repos", {}).get(ls["repo"]) or die(f"no repo {ls['repo']!r} in projects/{st['project']}.toml")
+    wt = ls.get("worktree") or die(f"{a.lane}: no worktree yet (factory worktree)")
+    return w, st, d, ls, p, repo, wt
+
+
+def check_header(header, p, repo):
+    """commitlint's limits: a header of 100 characters or fewer (Archway's #700 went out at 103 and
+    had to be replaced), and a conventional type where the project uses them."""
+    if len(header) > 100:
+        die(f"commit header is {len(header)} characters; 100 or fewer: {header!r}")
+    style = repo.get("commit_style") or p.get("commit_style")
+    if style == "conventional" and not CONVENTIONAL.match(header):
+        die(f"commit header isn't conventional (type(scope): subject): {header!r}")
+
+
+def cmd_commit(a):
+    """Commit what the builder left in the worktree (Codex builders can't commit), and make it the
+    lane's head. Inside a base merge, it concludes the merge with the staged resolution."""
+    w, st, d, ls, p, repo, wt = lane_ctx(a)
+    header = a.message[0].splitlines()[0].strip()
+    check_header(header, p, repo)
+    git(wt, "add", "-A")
+    merging = Path(git(wt, "rev-parse", "--git-path", "MERGE_HEAD"))
+    merging = (merging if merging.is_absolute() else Path(wt) / merging).exists()
+    if not merging and not git(wt, "diff", "--cached", "--name-only"):
+        die("nothing to commit")
+    if git(wt, "diff", "--cached", "--name-only", "--diff-filter=U"):
+        die("unresolved conflicts are still staged as conflicts: resolve them first")
+    git(wt, "commit", "-q", *sum((["-m", m] for m in a.message), []))
+    head = git(wt, "rev-parse", "HEAD")
+    ls["head"] = head
+    write_json(d / "state.json", ls)
+    log(w, f"{a.lane}: lead committed {head[:9]} ({header})")
+    print(f"{a.lane}: head {head[:9]} {header}")
+
+
+def cmd_update(a):
+    """Merge the base into the lane, as "chore: merge <base> into <branch>". On a conflict it stops
+    with the files: brief the builder to resolve them, then factory commit concludes the merge.
+    Afterwards, factory bridge keeps the approvals when the code diff didn't change."""
+    w, st, d, ls, p, repo, wt = lane_ctx(a)
+    if dirty(wt):
+        die("the worktree has uncommitted changes: commit them first")
+    base = ls.get("base") or repo.get("base", "main")
+    msg = f"chore: merge {base} into {ls['branch']}"
+    check_header(msg, p, repo)
+    git(wt, "fetch", "-q", "origin", base)
+    if subprocess.run(["git", "-C", wt, "merge-base", "--is-ancestor", f"origin/{base}", "HEAD"]).returncode == 0:
+        print(f"{a.lane}: already has origin/{base}")
+        return
+    r = subprocess.run(["git", "-C", wt, "merge", "--no-ff", "-m", msg, f"origin/{base}"], capture_output=True, text=True)
+    if r.returncode:
+        files = git(wt, "diff", "--name-only", "--diff-filter=U", check=False)
+        log(w, f"{a.lane}: merging {base} conflicts in {len(files.splitlines())} files")
+        die(f"conflicts merging origin/{base}:\n{files}\nBrief the builder to resolve them in place (it can't "
+            f"stage), then: factory commit {a.work} {a.lane} -m {json.dumps(msg)}")
+    ls["head"] = git(wt, "rev-parse", "HEAD")
+    write_json(d / "state.json", ls)
+    log(w, f"{a.lane}: merged {base} at {ls['head'][:9]}")
+    print(f"{a.lane}: head {ls['head'][:9]} ({msg}); next: factory bridge {a.work} {a.lane}")
+
+
+def cmd_carry(a):
+    """After a fix round, keep the approvals of stages whose lens the fix range didn't touch (tests
+    for QA, design and contract files for the Architect...). Refuses when it did; Security never
+    carries: it runs last on the final head."""
+    w, st, d, ls, p, repo, wt = lane_ctx(a)
+    head = ls.get("head") or die("no head yet")
+    for sid in a.steps:
+        s = next((x for x in ls["steps"] if x["id"] == sid), None) or die(f"no step {sid!r}")
+        if s.get("role") == "security":
+            die("Security never carries: it reviews the final head")
+        if s["status"] != "approved" or not s.get("sha"):
+            die(f"{sid} is {s['status']}, not an approval to carry")
+        if same(s["sha"], head):
+            print(f"{sid}: already at the head")
+            continue
+        files = git(wt, "diff", "--name-only", f"{s['sha']}..{head}").splitlines()
+        hits = lens_hits(s.get("role", ""), files)
+        if hits is None and not a.force:
+            die(f"{sid} ({s.get('role')}) has no known lens: relaunch it, or --force with a --reason")
+        if hits and not a.force:
+            die(f"the fix range touches {sid}'s lens: {', '.join(hits[:8])}: relaunch it (launch --step {sid})")
+        if a.force and not a.reason:
+            die("--force needs --reason")
+        s.update(carried_from=s["sha"], sha=head, carried=a.reason or f"fix range ({len(files)} files) outside its lens")
+        log(w, f"{a.lane}: {sid} approval carried {s['carried_from'][:9]} → {head[:9]} ({s['carried']})")
+        print(f"{sid}: carried to {head[:9]}")
+    write_json(d / "state.json", ls)
+
+
+def code_changes(wt, base_ref, sha):
+    """A branch's changed lines per file against its fork point, without context or version lines:
+    what a base merge must leave identical."""
+    fork = git(wt, "merge-base", base_ref, sha)
+    files, cur = {}, None
+    for line in git(wt, "diff", "-U0", "--no-color", fork, sha).splitlines():
+        if line.startswith("diff --git"):
+            cur = line.split(" b/", 1)[-1]
+        elif line.startswith(("+++", "---", "@@", "index ")):
+            continue
+        elif line[:1] in "+-" and cur and not VERSION_LINE.match(line):
+            files.setdefault(cur, []).append(line)
+    return files, fork
+
+
+def cmd_bridge(a):
+    """The head moved only by merging the base (and version lines): compare the pull request's code
+    diff against the base at both heads. Identical: the approvals carry over, with the comparison
+    posted on the pull request. Different: the stages review the new range."""
+    w, st, d, ls, p, repo, wt = lane_ctx(a)
+    head = ls.get("head") or die("no head yet")
+    base = ls.get("base") or repo.get("base", "main")
+    olds = sorted({s["sha"] for s in ls["steps"] if s.get("review") and s["status"] == "approved"
+                   and s.get("sha") and not same(s["sha"], head)})
+    if not olds:
+        die("no approval at an older head: nothing to bridge")
+    git(wt, "fetch", "-q", "origin", base)
+    new, new_fork = code_changes(wt, f"origin/{base}", head)
+    notes = []
+    for old in olds:
+        was, old_fork = code_changes(wt, f"origin/{base}", old)
+        differ = sorted(f for f in set(was) | set(new) if was.get(f) != new.get(f))
+        if differ:
+            die(f"not a clean bridge from {old[:9]}: the code diff changed in {', '.join(differ[:10])}; "
+                f"those stages review {old[:9]}..{head[:9]}")
+        n = sum(len(v) for v in new.values())
+        notes.append(f"Range-diff bridge: `{old[:12]}` → `{head[:12]}`. The head moved only by merging `{base}` "
+                     f"(version lines aside). The code diff against `{base}` is identical at both heads: "
+                     f"`git diff {old_fork[:12]} {old[:12]}` and `git diff {new_fork[:12]} {head[:12]}` change the "
+                     f"same {n} lines in the same {len(new)} files. Approvals at `{old[:9]}` carry over: range-diff "
+                     f"clean at `{head[:12]}`.")
+        for s in ls["steps"]:
+            if s.get("review") and s["status"] == "approved" and s.get("sha") == old:
+                s.update(bridged_from=old, sha=head)
+        log(w, f"{a.lane}: bridged {old[:9]} → {head[:9]} (code diff identical)")
+    sh = ls.get("ship") or {}
+    if sh.get("pr") and not a.no_comment:
+        for note in notes:
+            gh(wt, "pr", "comment", str(sh["pr"]), "--body", note)
+    else:
+        ls.setdefault("comments", []).extend(notes)  # factory ship posts them once the PR exists
+    write_json(d / "state.json", ls)
+    print("\n".join(notes))
 
 
 def cmd_launch(a):
@@ -796,31 +1306,55 @@ def cmd_launch(a):
         log(w, f"{a.lane}: {s['id']} round {s['round']} lost its agent; starting again")
     if any(s["status"] == "running" for s in steps) and not a.force:
         die(f"{a.lane}: a step is still running (factory status); --force to start another")
+    if not started(ls) and not a.force:
+        going = [l for l in lanes(w) if l != a.lane and active(read_json(w / "lanes" / l / "state.json"))]
+        if len(going) >= max_active(w):
+            die(f"{a.lane}: queued: {len(going)} lanes already active ({', '.join(going)}), and the plan allows "
+                f"{max_active(w)} (max_active). Finish one first; --force overrides")
 
     # Which step: the one asked for, a fix round, or the next waiting one.
     if a.step in ("ruling", "debug"):
         step = {"id": a.step, "role": "architect" if a.step == "ruling" else "debugger", "review": True,
                 "model": OTHER[ls["builder"]], "round": ls["round"]}
     else:
-        changes = [i for i, s in enumerate(steps) if s["status"] == "changes"]
+        changes = [s for s in steps if s["review"] and s["status"] in ("changes", "blocked")]
         want = a.step or ("build" if changes else next((s["id"] for s in steps if s["status"] == "waiting"), None))
         if not want:
             die(f"{a.lane}: nothing to launch ({next_action(ls, fl)})")
         step = next((s for s in steps if s["id"] == want), None) or die(f"{a.lane}: no step {want!r} in flow {ls['flow']}")
         if want == "build" and changes:
+            # A fix round: the stages that asked for changes review the fix, and Security runs last
+            # on the final head. Other approvals stand until the lead carries them (factory carry,
+            # when the fix range leaves their lens alone) or relaunches them.
             ls["round"] += 1
-            for s in steps[changes[0]:]:
-                if s["review"]:
+            for s in steps:
+                if s in changes or (s.get("role") == "security" and s["status"] != "skipped"):
                     s["status"] = "waiting"
             step["round"] = ls["round"]
         elif step["review"]:
             step["round"] = ls["round"]
+        if step.get("role") == "security" and not a.force:
+            # Security reads the whole record, so the record has to be final: CI green at this head
+            # and the PR body refreshed from it (factory ship does both before Security).
+            repo = project(st["project"]).get("repos", {}).get(ls["repo"], {})
+            sh = ls.get("ship") or {}
+            if repo.get("gate", "ci") == "ci" and not (sh.get("ci") == "green" and sh.get("head") == ls.get("head")):
+                die(f"{a.lane}: Security runs after CI is green at the head and the PR body is refreshed: "
+                    f"factory ship first (--force overrides)")
 
     # The cross-model rule: a review never runs on the model that built the lane.
     model = a.model or step["model"]
     if step["review"] and model == ls["builder"]:
         die(f"{a.lane}: {step['id']} would run on {model}, the builder's model; reviews run on {OTHER[ls['builder']]}")
     step["model"] = model
+    # Which Claude: models.toml's station table (QA and every re-review on Sonnet; first-round
+    # Reviewer, Architect, Security, rulings and builders on Opus).
+    tier = None
+    if model == "claude":
+        table = models()["claude"].get("station", {})
+        again = run_number(ls, step["id"]) > 0 and step["review"]
+        tier = (table.get(step["id"]) or table.get(step.get("role", "")) or
+                (table.get("rereview") if again else None) or table.get("default"))
 
     brief = Path(a.brief).expanduser().resolve()
     if not brief.exists():
@@ -831,15 +1365,8 @@ def cmd_launch(a):
     cwd = Path(a.cwd or ls.get("worktree") or p["root"]).expanduser()
     inbox = cwd / ".factory"
     inbox.mkdir(exist_ok=True)
-    git_dir = subprocess.run(["git", "-C", cwd, "rev-parse", "--git-common-dir"], capture_output=True, text=True)
-    if git_dir.returncode == 0:
-        common = Path(git_dir.stdout.strip())
-        common = common if common.is_absolute() else (cwd / common).resolve()
-        exclude = common / "info" / "exclude"
-        if ".factory/" not in (exclude.read_text() if exclude.exists() else ""):
-            exclude.parent.mkdir(exist_ok=True)
-            with open(exclude, "a") as f:
-                f.write("\n.factory/\n")
+    common = exclude_in(cwd, ".factory/", ".fleet/")
+    context = fill_context(w, ls, p, cwd) if ls.get("worktree") and not a.cwd else []
     result = inbox / f"result-{a.lane}-{tag}.md"
     result.unlink(missing_ok=True)
 
@@ -853,6 +1380,24 @@ def cmd_launch(a):
     if contracts:
         parts += ["Contracts this work depends on (build and review against them exactly):"]
         parts += [f"- `{c}`" for c in contracts] + [""]
+    if context:
+        parts += [f"Read first, in `{cwd / '.fleet' / 'context'}` (standards, rulings and the docs this lane "
+                  f"follows): " + ", ".join(f"`{c}`" for c in context) + ".", ""]
+    if ls.get("base_checkout"):
+        parts += [f"A built copy of the base (`{ls.get('base')}`) is at `{ls['base_checkout']}`, read-only: "
+                  f"compare and measure against it there; never write to it.", ""]
+    if not step["review"]:
+        lines = int(plan_lane(w, a.lane).get("max_lines") or plan_of(w).get("max_lines") or fl.get("max_lines") or MAX_LINES)
+        parts += [f"Size stop: past about {lines} changed product lines (tests and fixtures don't count), stop "
+                  f"with `HANDOFF: BLOCKED`, `Size stop:` and a proposed split; the architect rules it.", ""]
+        if model == "codex":
+            parts += ["Your sandbox can't reach the network, install packages, commit, or create git's "
+                      "`index.lock`. The lead has installed dependencies, built the base and put what you "
+                      "need in `.fleet/context/`. Leave your work uncommitted (the lead commits it); your "
+                      "first line is `HANDOFF: DONE uncommitted`, and your result gives the commit header "
+                      "(100 characters or fewer) for the lead to use. "
+                      "If you need anything else (a fetch, a package, another repo's file, a staged "
+                      "conflict), stop with `Needs lead:` naming it; don't work around the sandbox.", ""]
     parts += ["---", "", (SKILL / "RULES.md").read_text().strip(), "", "---", "", role_text(step["role"]), ""]
     if not step["review"] and spec.get("lens"):
         parts += ["## Your specialty", "", spec["lens"], ""]
@@ -868,38 +1413,71 @@ def cmd_launch(a):
 
     m = models()[model]
     argv = list(m["reads" if step["review"] else "writes"])
-    if model == "codex" and git_dir.returncode == 0:
+    if tier:
+        argv += ["--model", tier]
+    if model == "codex" and common:
         argv += ["--add-dir", str(common)]
     task = f"Read {local_prompt} in full and follow it; it is your whole task."
     name = f"{a.lane} · {step['id']}"
     labels = {"factory.fleet": st.get("lead") or st.get("dispatcher") or "", "factory.work": f"{w.parent.name}/{w.name}",
               "factory.step": f"{step['id']} · {ls['title']}", "factory.role": step["role"]}
-    if has_desktop():
-        r = herdr("tab.new", {"space": space_id(p["space"]), "name": name, "folder": str(cwd),
-                              "argv": argv, "task": task, "focus": False})
-        terminal = r.get("terminal")
-        label(terminal, **labels)
-    else:
+
+    def start(attempt):
+        if has_desktop():
+            r = herdr("tab.new", {"space": space_id(p["space"]), "name": name, "folder": str(cwd),
+                                  "argv": argv, "task": task, "focus": False})
+            terminal = r.get("terminal")
+            label(terminal, **labels)
+            return terminal
         # The homelab: a child of the lead (this terminal), so Desktop nests it under the fleet.
+        hv = list(argv)
         if model == "codex":
-            argv.insert(1, "--no-daemon")  # hc needs it; it also avoids the shared server's timeouts
-        cmd = ["hc", "run", "--bg", "--json", "--outlive-parent", "--name", hc_name(w.name.split("-", 3)[-1], a.lane, step["id"], f"r{step['round']}"),
-               "--cwd", str(cwd)] + [f"--label={k}={v}" for k, v in labels.items()] + ["--", *LOGIN, *argv, task]
+            hv.insert(1, "--no-daemon")  # hc needs it; it also avoids the shared server's timeouts
+        hname = hc_name(w.name.split("-", 3)[-1], a.lane, step["id"], f"r{step['round']}" + (f"-{attempt}" if attempt > 1 else ""))
+        cmd = ["hc", "run", "--bg", "--json", "--outlive-parent", "--name", hname,
+               "--cwd", str(cwd)] + [f"--label={k}={v}" for k, v in labels.items()] + ["--", *LOGIN, *hv, task]
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
         try:
-            terminal = json.loads(r.stdout).get("address")
+            return json.loads(r.stdout).get("address")
         except json.JSONDecodeError:
             die(f"hc run failed: {(r.stderr or r.stdout).strip()}")
+
+    terminal = start(1)
+    if terminal and not a.no_wait:
+        # A first start sometimes ends at a bare shell (a passphrase prompt cancelled, a sandbox that
+        # wouldn't start). Try once more, in a fresh tab; a second failure is the lead's to read.
+        if clear_gates(terminal) == "failed" or start_failed(terminal):
+            log(w, f"{a.lane}: {step['id']} didn't start in {terminal}; trying once more in a fresh tab")
+            stop_terminal(terminal)
+            terminal = start(2)
+            if terminal and (clear_gates(terminal) == "failed" or start_failed(terminal)):
+                print(f"factory: {a.lane}: {step['id']} didn't start twice ({terminal}): read it with hc read", file=sys.stderr)
     if step["id"] not in ("ruling", "debug"):
         step.update(status="running", started=now(), agent=terminal, result=str(result))
         step.pop("note", None)
     else:
         steps.append({**step, "status": "running", "started": now(), "agent": terminal, "result": str(result)})
+    ls.setdefault("runs", []).append(step["id"])
     write_json(d / "state.json", ls)
-    log(w, f"{a.lane}: launched {step['id']} round {step['round']} on {model} ({terminal})")
-    print(f"{name}: {model} in {terminal}; result → {result}")
-    if terminal and not a.no_wait:
-        clear_gates(terminal)
+    log(w, f"{a.lane}: launched {step['id']} round {step['round']} on {model}{f' ({tier})' if tier else ''} ({terminal})")
+    print(f"{name}: {model}{f' {tier}' if tier else ''} in {terminal}; result → {result}")
+
+
+def start_failed(terminal):
+    """Its terminal ended, or it sits at a shell, a few seconds after the gates cleared."""
+    for _ in range(2):
+        alive = live_terminals()
+        if alive is None or not agent_gone(alive, terminal):
+            return False
+        time.sleep(5)
+    return True
+
+
+def stop_terminal(terminal):
+    if has_desktop():
+        close_tab_of(terminal)
+    else:
+        subprocess.run(["hc", "kill", terminal], capture_output=True, timeout=30)
 
 
 def cmd_review(a):
@@ -1050,7 +1628,7 @@ def cmd_flows(_a):
     flows = []
     for f in sorted((SKILL / "flows").glob("*.toml")):
         fl = load_toml(f)
-        flows.append({"name": f.stem, "max_fix_rounds": fl.get("max_fix_rounds", 3),
+        flows.append({"name": f.stem, "max_fix_rounds": fl.get("max_fix_rounds", 3), "max_lines": fl.get("max_lines", MAX_LINES),
                       "steps": [{"id": s["id"], "role": s["role"], "review": bool(s.get("review")), "skills": s.get("skills", []), "lens": s.get("lens", ""), "min_size": s.get("min_size", "small")}
                                 for s in fl.get("steps", [])],
                       "used_for": fl.get("used_for", ""), "builds_with": fl.get("builds_with", "codex"),
@@ -1089,7 +1667,8 @@ def cmd_flow_save(a):
              "# `used_for` fits. The build station's model builds; every review runs on the other model.",
              f"# Last edited in Herdr's Factory panel, {dt.date.today().isoformat()}.",
              f'name = "{a.name}"', f"used_for = {json.dumps(used_for)}", f'builds_with = "{builds_with}"',
-             f"max_fix_rounds = {int(a.max_fix_rounds)}", ""]
+             f"max_fix_rounds = {int(a.max_fix_rounds)}",
+             f"max_lines = {int(prev.get('max_lines', MAX_LINES))}   # past this many changed product lines, the builder stops for a split ruling", ""]
     for s in steps:
         sk = [k for k in s.get("skills", []) if re.fullmatch(r"[a-z0-9][a-z0-9_.-]*", k)]
         lines += ["[[steps]]", f'id = "{s["id"]}"', f'role = "{s["role"]}"'] + (["review = true"] if s["role"] != "builder" else [])
@@ -1112,7 +1691,7 @@ def cmd_lead(a):
     p = project(st["project"])
     ref = f"{w.parent.name}/{w.name}"
     task = (f"You are the lead of factory fleet {ref}. Use the lead skill: run `factory status {ref}`, then "
-            f"carry the work to done, checking in every 10 to 15 minutes. Questions for Kyle go to his Inbox "
+            f"carry the work to done, checking in every 30 minutes (factory status --changes). Questions for Kyle go to his Inbox "
             f"with factory ask; his answers arrive here as messages.")
     argv = list(models()["claude"]["writes"])
     machine = remote(a.on if a.on is not None else run_machine(p))
@@ -1203,7 +1782,9 @@ def main():
     s = sub.add_parser("render"); s.add_argument("work"); s.set_defaults(f=cmd_render)
     s = sub.add_parser("approve"); s.add_argument("work"); s.set_defaults(f=cmd_approve)
     s = sub.add_parser("ls"); s.set_defaults(f=cmd_ls)
-    s = sub.add_parser("status"); s.add_argument("work"); s.add_argument("--json", action="store_true"); s.set_defaults(f=cmd_status)
+    s = sub.add_parser("status"); s.add_argument("work"); s.add_argument("--json", action="store_true")
+    s.add_argument("--changes", action="store_true", help="only lanes that changed since the last --changes; 'no change' otherwise")
+    s.set_defaults(f=cmd_status)
     s = sub.add_parser("worktree"); s.add_argument("work"); s.add_argument("lane"); s.set_defaults(f=cmd_worktree)
     s = sub.add_parser("launch"); s.add_argument("work"); s.add_argument("lane"); s.add_argument("--brief", required=True)
     s.add_argument("--step"); s.add_argument("--cwd"); s.add_argument("--model", choices=list(OTHER))
@@ -1217,6 +1798,13 @@ def main():
 
     s = sub.add_parser("preview"); s.add_argument("work"); s.add_argument("lane"); s.add_argument("--wait", type=int, default=900); s.set_defaults(f=cmd_preview)
     s = sub.add_parser("ship"); s.add_argument("work"); s.add_argument("lane"); s.set_defaults(f=cmd_ship)
+    s = sub.add_parser("commit"); s.add_argument("work"); s.add_argument("lane")
+    s.add_argument("-m", "--message", action="append", required=True); s.set_defaults(f=cmd_commit)
+    s = sub.add_parser("update"); s.add_argument("work"); s.add_argument("lane"); s.set_defaults(f=cmd_update)
+    s = sub.add_parser("carry"); s.add_argument("work"); s.add_argument("lane"); s.add_argument("steps", nargs="+")
+    s.add_argument("--force", action="store_true"); s.add_argument("--reason"); s.set_defaults(f=cmd_carry)
+    s = sub.add_parser("bridge"); s.add_argument("work"); s.add_argument("lane"); s.add_argument("--no-comment", action="store_true")
+    s.set_defaults(f=cmd_bridge)
     s = sub.add_parser("lead"); s.add_argument("work"); s.add_argument("--on", help="machine (default: the project's run.machine; '' for here)")
     s.set_defaults(f=cmd_lead)
     s = sub.add_parser("ask"); s.add_argument("work"); s.add_argument("question", nargs="+"); s.add_argument("--lane"); s.set_defaults(f=cmd_ask)

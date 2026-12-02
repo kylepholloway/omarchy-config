@@ -5,6 +5,7 @@ name = "docs"
 used_for = "plans, specs, decisions, runbooks, READMEs"
 builds_with = "claude"
 max_fix_rounds = 3
+max_lines = 1500   # past this many changed product lines, the builder stops for a split ruling
 
 [[steps]]
 id = "build"
