@@ -16,11 +16,11 @@ $F --help
 
 | Here | What |
 |---|---|
-| `bin/factory` | The command: new, render, review, approve, lead, worktree, launch, status, ls, board, ask, answer, flows, flow-save, log |
+| `bin/factory` | The command: new, render, review, approve, lead, worktree, launch, status (`--changes`), commit, update, carry, bridge, preview, ship, ls, board, ask, answer, flows, flow-save, log |
 | `RULES.md` | What every agent the factory starts follows, whichever model runs it |
 | `flows/` | One per kind of work: `used_for` (routing), `builds_with`, stations (agent, skills, `min_size`) |
-| `models.toml` | How Claude and Codex are started |
-| `projects/` | One per project: folder per machine, Herdr space, repos, rules file, tracker |
+| `models.toml` | How Claude and Codex are started, and which Claude each station runs on |
+| `projects/` | One per project: folder per machine, Herdr space, repos (base, merge, gate, setup, prepush, context), rules file, tracker |
 | `templates/plan.toml` | The plan Dispatch fills in |
 
 Roles are the agents in `ai/agents/` and shared skills in `ai/skills/` (Skillshare links them

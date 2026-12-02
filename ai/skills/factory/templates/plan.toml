@@ -3,6 +3,8 @@ title = "{{title}}"
 project = "{{project}}"
 asked = """What Kyle asked, in his words."""
 size = "standard"         # small, standard or high: decides which stations run (each lane can set its own)
+max_active = 2            # lanes building or in review at once; the rest queue (raise it only with budget to spare)
+# max_lines = 1500        # the builder's size stop (changed product lines); the flow's when unset
 summary = """
 One paragraph in plain words: what gets built and why.
 """
@@ -20,6 +22,7 @@ title = "The change"
 repo = "config"
 flow = "code"
 after = []
+context = []              # files the builder reads in .fleet/context/ (call-site and order docs, rulings), relative to the project folder or this work folder
 
 # One [[contracts]] per interface lanes share, fixed (as contracts/<id>.md) before they start.
 # [[contracts]]

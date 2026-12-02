@@ -31,6 +31,8 @@ testing-discipline skill.
    one was done.
 8. **Numbers.** A claim about speed, accuracy or determinism needs a reproducible command (and
    repeat runs for determinism); a replacement must improve a named metric, not just match it.
+   The builder measures; you check its recorded command, inputs and raw files, and re-run a
+   number only when it looks wrong or the brief says it predates the head.
 
 ## How you run
 

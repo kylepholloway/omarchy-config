@@ -5,6 +5,7 @@ name = "ui"
 used_for = "client-side UI: pages, components, styling, state, accessibility"
 builds_with = "codex"
 max_fix_rounds = 3
+max_lines = 1500   # past this many changed product lines, the builder stops for a split ruling
 
 [[steps]]
 id = "build"

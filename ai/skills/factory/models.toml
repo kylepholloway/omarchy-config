@@ -4,6 +4,14 @@
 [claude]
 writes = ["claude", "--permission-mode", "auto"]
 reads = ["claude", "--permission-mode", "auto"]
+# Which Claude each station runs on (`--model`). QA and every re-review (a stage's second run or
+# later) run on Sonnet; builders, first-round reviews, the Architect, Security and rulings on Opus.
+# A station's id or role wins over `rereview`, which wins over `default`. Why: one Archway stage
+# took Claude to 53% of its weekly budget in two days, mostly Opus re-reading fix ranges.
+[claude.station]
+default = "opus"
+qa = "sonnet"
+rereview = "sonnet"
 
 [codex]
 writes = ["codex", "--sandbox", "workspace-write", "--ask-for-approval", "never"]

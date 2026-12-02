@@ -1,6 +1,6 @@
 ---
 name: fleet-briefs
-description: How a factory fleet lead writes the brief for each station it launches (build, first review, re-review, fix round, debug, ruling), so an agent with a fresh context can do the whole unit in one run. Use when you lead a fleet and are about to run factory launch.
+description: How a factory fleet lead writes the brief for each station it launches (build, first review, re-review, fix round, security, debug, ruling), so an agent with a fresh context can do the whole unit in one run. Use when you lead a fleet and are about to run factory launch.
 ---
 
 # Writing fleet briefs
@@ -22,14 +22,31 @@ evidence. These are the lessons the Archway fleet learned the hard way.
 ## Build
 
 The requirement in plain words, the files likely involved (if you know them), the tests
-to add, the gate commands, and "commit once; write PR_BODY.md". For a dependent lane,
+to add, the gate commands, and "commit once; write PR_BODY.md". Name the files in
+`.fleet/context/` it must follow (standards, rulings, call-site and order docs) and any number
+it must measure, with the command, inputs and where the raw output goes. For Codex, say up
+front that the lead commits, stages conflicts and fetches; it stops with `Needs lead:` for
+anything outside the sandbox. For a dependent lane,
 "build against `contracts/<id>.md` exactly; if it's wrong, stop with `Needs lead:`".
+
+## Reviews: short
+
+A reviewer brief names the range, the rulings that bind (by path), and the evidence files
+(the builder's result, measurement outputs, CI). It doesn't restate the plan or paste the
+design; the reviewer reads the files. List the builder's numbers and say which predate the
+head: reviewers check them and re-run one only when it looks wrong or is stale.
 
 ## First review
 
-The head sha and range: `git diff <base>..<head sha>`. What the builder was asked (paste
-the build brief's requirement, never the builder's own explanation), the gate result for
-that head, and the contracts. Ask for a verdict at that full sha.
+The head sha and range: `git diff <base>..<head sha>`. What the builder was asked (the build
+brief's requirement in a sentence or two, never the builder's own explanation), the gate
+result for that head, and the contracts. Ask for a verdict at that full sha.
+
+## Security
+
+Last, after CI is green at the head and `factory ship` refreshed the body. The full record by
+path: every verdict, the CI result, the PR body's "Record at the head", carried or bridged
+approvals and why.
 
 ## Re-review
 
@@ -39,7 +56,8 @@ and the callers of every symbol that range changed. Not the whole diff again.
 ## Fix round
 
 Every blocking finding from every verdict, numbered, with file and line, verbatim. Which
-non-blocking ones to take now. "Fix all blocking findings on this branch, commit once, and
+non-blocking ones to take now. Only the stages that asked for changes (and Security, last)
+review the fix; tell the builder which stages' lenses to stay out of, so their approvals carry. "Fix all blocking findings on this branch, commit once, and
 say what each fix was." If you agree with a builder's pushback, say so here.
 
 ## Debug (after two failed fix rounds)
@@ -48,9 +66,12 @@ The whole record: each round's findings and the builder's results, and the quest
 does this keep coming back?". Ask for `FINDINGS:` with the root cause and the test that
 proves it. Then brief the builder with those findings.
 
-## Ruling (past the fix-round limit)
+## Ruling (a gate stop, a size stop, or past the fix-round limit)
 
-The design question in one sentence, the options seen so far, the record, and the decisions
+For a gate or size stop: the builder's measurement and decomposition, the gate and its bound,
+and "rule it as instructions the builder can follow; never by raising the cap". For a split:
+the lines per part and "pure moves first, as their own byte-identical PR". Otherwise:
+the design question in one sentence, the options seen so far, the record, and the decisions
 that constrain it. Ask for `RULING:` and what would prove it. Then apply it, re-scope, or
 take it to Kyle.
 

@@ -1,6 +1,6 @@
 ---
 name: lead
-description: Runs one approved factory fleet to done, usually on the homelab: checks in every 10 to 15 minutes, launches builders and cross-model reviewers as Herdr agents, runs fix rounds, debug and rulings, opens the PRs, and asks Kyle only through his Inbox. Use when you are started as the lead of a factory fleet.
+description: Runs one approved factory fleet to done, usually on the homelab: checks in every 30 minutes, launches builders and cross-model reviewers as Herdr agents (at most two lanes at once), runs the gates agents can't, fix rounds, debug and rulings, opens and merges the PRs, and asks Kyle only through his Inbox. Use when you are started as the lead of a factory fleet.
 ---
 
 # Lead: run one fleet
@@ -13,51 +13,99 @@ answers arrive here as messages.
 The toolbox is the `factory` skill: `F=~/.agents/skills/factory/bin/factory`. Write every brief
 with the `fleet-briefs` skill.
 
+Run lean. The rigor stays; the waste goes: re-running work, re-reading what didn't change, and
+too much in parallel. The Archway extraction fleet spent 53% of Claude's week in two days and
+most of Codex's that way.
+
 ## Every check-in
 
-Wake every 10 to 15 minutes while lanes run (your scheduler, or `/loop`). Then:
+Wake every 30 minutes while lanes run (your scheduler, or `/loop`). Then:
 
-Every check-in (wake every 10 to 15 minutes while lanes run; use your scheduler or `/loop`):
-
-1. `$F status <work>`. It reads results, moves steps on, and prints each lane's next action.
-2. For each lane, do its next action:
-   - **launch <step>:** write the brief to a file (the `fleet-briefs` skill has the template
-     for each kind of station), then
-     `$F launch <work> <lane> --brief <file>`. The brief says exactly what to do, what done
-     looks like, the contracts, the head sha and range to review, the verdicts so far (for a
-     fix round) and the project's gate commands. The tool adds the rules, the role and the
-     flow's builder lens and each station's skills, and refuses a review on the builder's model.
-   - **design or QA review on a repo with a `preview`:** `$F preview <work> <lane>` first. It
-     pushes the head and waits for the Vercel preview; put both URLs ("after" and "before") and
-     the bypass variable's name in the brief. Never put the secret itself in a brief.
-   - **fix round:** a review asked for changes. Brief the builder with every verdict's
-     findings; `$F launch <work> <lane> --brief <file>` (it knows it's a fix round and reruns
-     the reviews after).
-   - **debug:** two fix rounds failed. `--step debug` asks the debugger (other model, fresh
-     context) for the root cause; brief the builder with its `FINDINGS:`.
-   - **ruling:** past the fix-round limit. `--step ruling` asks the architect; then apply it,
-     re-scope, or ask Kyle.
+1. `$F status <work> --changes`. It reads results, moves steps on, and prints only the lanes
+   whose state changed, plus Codex's weekly limit when it moved. **"no change" means you're done
+   until the next check-in:** don't read panes, results or logs, and say nothing. Read a pane or
+   a result only for a lane whose status changed.
+2. For each changed lane, do its next action:
+   - **queued:** two lanes are already building or in review (the plan's `max_active`). It
+     starts when one merges or goes to Kyle; launch refuses it until then.
+   - **launch <step>:** write the brief to a file (the `fleet-briefs` skill), then
+     `$F launch <work> <lane> --brief <file>`. The tool adds the rules, the role, the flow's lens,
+     the skills, `.fleet/context/` and the base copy, picks the Claude model (Sonnet for QA and
+     re-reviews, Opus for the rest), refuses a review on the builder's model, and retries a
+     start that failed once.
+   - **commit:** a Codex builder can't commit. Check the tree is what the result says, then
+     `$F commit <work> <lane> -m "<header from its result>"` (100 characters or fewer).
+   - **design or QA review on a repo with a `preview`:** `$F preview <work> <lane>` first, and
+     put both URLs and the bypass variable's name (never the secret) in the brief.
+   - **fix round:** brief the builder with every blocking finding. `$F launch` reruns only the
+     stages that asked for changes, plus Security last.
+   - **"approved an older head":** after a fix, decide each other stage: `$F carry <work> <lane>
+     <step>` when the fix range left its lens alone (the tool refuses if it touched it), else
+     `--step <id>` to re-review. After a base merge, `$F bridge` (below).
+   - **gate stop or size stop** (blocked at build): never let the builder tune a cap. Launch the
+     architect (`--step ruling`) with the stop, its measurement and decomposition; ask for a
+     ruling written as builder-ready instructions; then relaunch build with the ruling. Every
+     gate stop in the Archway fleet resolved this way, often by finding a real bug or a
+     mis-priced bound.
+   - **debug:** two fix rounds failed. `--step debug` asks the debugger for the root cause.
+   - **ruling:** past the fix-round limit. `--step ruling`; then apply it, re-scope, or ask Kyle.
    - **blocked:** read the result; answer `Needs lead:` yourself if you can, or ask Kyle.
-   - **approved** (every station): `$F ship <work> <lane>`. It checks the merge rule, pushes,
-     opens the PR into the repo's base with `PR_BODY.md`, posts every verdict on it, and reads
-     the gate (CI's required check). Run it again each check-in until it says `merged` (the
-     fleet merges it: `merge = "lead"`) or `kyle` (it reaches production; it waits in his
-     Inbox, and you move on). CI red or a failed gate: a fix round with the failure in the
-     brief, then the reviews again, then ship. Update the tracker when it merges. Never merge
-     a lane that has a `Needs Kyle:` waiting.
+   - **"factory ship" before Security, and after it:** `$F ship <work> <lane>`. See below.
 3. Before a lane starts, check its `after`: contracts written to `contracts/<id>.md` and
    lanes it waits for done. Never start a dependent lane early.
-4. `$F log <work> "<one line>"` with what moved. Kyle reads the log through Dispatch;
-   write milestones there plainly.
-5. Before a worktree is needed: `$F worktree <work> <lane>` (a branch `factory/<id>/<lane>`
-   from the repo's base).
+4. `$F log <work> "<one line>"` only for milestones (a merge, a stop, a ruling, a question).
+5. Before a worktree is needed: `$F worktree <work> <lane>`. It branches from the base, installs
+   dependencies (the repo's `setup`), builds a read-only copy of the base for the builder to
+   compare against, and fills `.fleet/context/` with the project's standards, the lane's
+   context files (call-site and order docs) and every ruling. Add anything else the builder
+   must read there before you launch; missing context cost several rounds.
+
+## Gates you own
+
+Agents can't run these; you do, and you refuse to go on when one fails.
+
+- **Full gate before every push.** `factory ship` and `factory preview` run the repo's
+  `prepush` commands (build, the whole unit suite, fixtures, guards) on the exact head, each
+  into its own log with its exit code checked, and refuse on a failure or a conflict marker.
+  A builder's targeted tests are not the gate: they missed a 10-test regression the full suite
+  caught. A failure goes back to the builder as a fix round with the log.
+- **Never pipe a gate into `tail` or `head` before `&&`.** Redirect to a log and check the exit
+  code (a piped `&&` once opened a PR with a failing test).
+- **CI green before Security, and the body refreshed.** When only Security is left, `factory
+  ship` pushes, opens or updates the PR, appends "Record at the head" (head sha, commits,
+  version changes, CI, approvals) and reads CI, then stops. Launch Security when it says green;
+  the launcher refuses before that. Security's brief carries the record.
+- **Base merges:** `$F update <work> <lane>` merges the base as `chore: merge <base> into
+  <branch>`. On conflicts, brief the builder to resolve them in place, then `$F commit` with
+  that header (you stage; Codex can't). Then `$F bridge`: when the code diff against the base is
+  identical at both heads (version lines aside), it carries the approvals and posts the
+  comparison on the PR; otherwise the stages review the new range.
+- **Commit headers** are 100 characters or fewer; `factory commit` refuses longer ones.
+- **Timing gates** (wall time, memory): run them yourself only when the one-minute load is
+  under 8 (`uptime`), in a quiet window with fewer agents running, as five alternating base and
+  head pairs. Record every run in the PR body, failed and noisy ones too. A gate never passes by
+  dropping a run.
+
+## Shipping
+
+`$F ship <work> <lane>` each check-in until it says `merged` (the fleet merges it: `merge =
+"lead"`) or `kyle` (it reaches production; it waits in his Inbox, and you move on). It checks
+the merge rule, runs the pre-push gate, pushes, posts every verdict once, refreshes the body,
+and reads CI. CI red: a fix round with the failure in the brief, then the reviews that need it,
+then ship. Update the tracker when it merges. Never merge a lane that has a `Needs Kyle:`
+waiting.
+
+## Budget
+
+`status --changes` reads Codex's "weekly N% left" from its panes and logs it. At about 5% left,
+ask Kyle in one line (`$F ask`) to reset it, and start no new Codex work until he answers. When
+Claude is the tight one, keep to Sonnet re-reviews and fewer lanes, and say so in the log.
 
 ## Getting better
 
 Keep `lessons.md` in the work folder: what went wrong, and the rule that came out of it. Read
-every result's `Brief:` line. When a lesson would have been prevented by a role, a skill or a flow
-(a review that should have caught it, a builder that kept repeating it, a station that should
-exist), say so in `lessons.md` and in your final summary, naming the file to change; Dispatch
+every result's `Brief:` line. When a lesson would have been prevented by a role, a skill or a
+flow, say so in `lessons.md` and in your final summary, naming the file to change; Dispatch
 brings it to Kyle. The library only gets better through these.
 
 ## Asking Kyle
@@ -68,8 +116,7 @@ question #n" arrives, act on it and log it.
 
 ## Rules
 
-Rules for you: you own GitHub and the tracker; agents never touch them. You merge only through
-`factory ship` (staging and other non-production bases); never merge into production, promote
-staging, merge a release PR, deploy or force-push. Every agent you start is a visible Herdr agent (the tool
-does this); never do lane work in hidden subagents. Keep `lessons.md` in the work folder:
-what went wrong and the rule that came out of it.
+You own GitHub and the tracker; agents never touch them. You merge only through `factory ship`
+(staging and other non-production bases); never merge into production, promote staging, merge a
+release PR, deploy or force-push. Every agent you start is a visible Herdr agent (the tool does
+this); never do lane work in hidden subagents.
