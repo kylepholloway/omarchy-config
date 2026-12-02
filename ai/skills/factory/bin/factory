@@ -60,7 +60,7 @@ MAX_ACTIVE = 2
 # Past this many changed product lines the builder stops and the architect rules the split.
 MAX_LINES = 1500
 # A line that only moves a version: a base merge or a bump changes these without changing code.
-VERSION_LINE = re.compile(r'^[+-]\s*"?[A-Za-z_]*[Vv]ersion"?\s*[:=]\s*"?v?\d+\.\d+\.\d+[^"\s,]*"?,?\s*$')
+VERSION_LINE = re.compile(r"""^[+-]\s*["']?[A-Za-z_]*[Vv]ersion["']?\s*[:=]\s*["']?v?\d+\.\d+\.\d+[^"'\s,]*["']?,?\s*$""")
 # What each review stage looks at. A fix round that touches none of a stage's files leaves its
 # approval standing (factory carry); touching any means it reviews again. Security always reruns.
 LENS = {
@@ -959,7 +959,7 @@ def version_changes(wt, base, head):
         if line.startswith("+++ "):
             f = line[6:] if line.startswith("+++ b/") else line[4:]
         elif VERSION_LINE.match(line) and f:
-            val = re.search(r"\d+\.\d+\.\d+[^\"\s,]*", line)[0]
+            val = re.search(r"\d+\.\d+\.\d+[^\"'\s,]*", line)[0]
             if line.startswith("-"):
                 old[f] = val
             else:
