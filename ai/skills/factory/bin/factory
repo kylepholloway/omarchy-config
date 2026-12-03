@@ -772,6 +772,11 @@ def cmd_status(a):
         print(json.dumps({"work": st, "lanes": states}, indent=2))
 
 
+def plan_title(w):
+    p = w / "plan.toml"
+    return (load_toml(p).get("title") if p.exists() else None) or w.name
+
+
 def finish_if_done(w, st, states):
     """Mark the work done once every lane is merged, handed to Kyle, or has nothing to run."""
     def finished(ls):
@@ -1467,7 +1472,7 @@ def cmd_launch(a):
     task = f"Read {local_prompt} in full and follow it; it is your whole task."
     name = f"{a.lane} · {step['id']}"
     labels = {"factory.fleet": st.get("lead") or st.get("dispatcher") or "", "factory.work": f"{w.parent.name}/{w.name}",
-              "factory.step": f"{step['id']} · {ls['title']}", "factory.role": step["role"]}
+              "factory.step": display_name(w, a.lane, step), "factory.role": step["role"]}
 
     def start(attempt):
         if has_desktop():
@@ -1522,6 +1527,20 @@ def watch_for_lead(w, lane, step_id, terminal, result):
     ref = f"{w.parent.name}/{w.name}"
     subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "watch", ref, lane, step_id, terminal, lead, str(result)],
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+STEP_NAMES = {"build": "Build", "qa": "QA", "review": "Review", "security": "Security", "architect": "Architect",
+              "ruling": "Ruling", "debug": "Debug", "data": "Data", "workflow": "Workflow", "design": "Design"}
+
+
+def display_name(w, lane, step):
+    """What Herdr's sidebar shows for an agent (the factory.step label): its station, as a person
+    would say it ("Build", "QA 2" for a second round). It already sits under its fleet, so the lane
+    is added only when two lanes can run at once."""
+    name = STEP_NAMES.get(step["id"], step["id"].replace("-", " ").capitalize())
+    if step.get("round"):
+        name += f" {step['round'] + 1}"
+    return f"{name} · {lane}" if max_active(w) > 1 else name
 
 
 def cmd_watch(a):
@@ -1806,7 +1825,9 @@ def cmd_lead(a):
         if put.returncode:
             die(f"couldn't copy the work folder to {machine}: {put.stderr.decode().strip()}")
         cmd = ["hc", "run", "--on", machine, "--bg", "--json", "--outlive-parent", "--name", hc_name("lead", w.name.split("-", 3)[-1]),
-               "--cwd", root, f"--label=factory.lead={ref}", "--", *LOGIN, *argv, task]
+               "--cwd", root, f"--label=factory.lead={ref}",
+               # Herdr's sidebar shows factory.step first: the lead reads as its work's title.
+               f"--label=factory.step={st.get('title') or plan_title(w)}", "--", *LOGIN, *argv, task]
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
         try:
             lead = json.loads(r.stdout)["address"]
