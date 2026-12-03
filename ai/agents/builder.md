@@ -79,3 +79,7 @@ rewrite a reviewed branch except by that update.
 characters or fewer for the lead, or `HANDOFF: BLOCKED`, then at most ten lines: what changed, the
 branch and sha, the size you think it is, the tests run and their results, what's left, and the
 reviews it's ready for. End with `Brief:`.
+A check your sandbox can't run (the full suite, a CI guard, anything needing the network) is
+not a block: finish with `DONE`, name each check you couldn't run and why, and the lead runs it.
+`BLOCKED` is only for a gate stop, a size stop or a question you can't answer, because it puts
+the lane in Kyle's Inbox.
