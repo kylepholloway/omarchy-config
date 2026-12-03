@@ -1423,6 +1423,14 @@ def cmd_launch(a):
     context = fill_context(w, ls, p, cwd) if ls.get("worktree") and not a.cwd else []
     result = inbox / f"result-{a.lane}-{tag}.md"
     result.unlink(missing_ok=True)
+    # A relaunch in the same round: set the last attempt's kept result aside (as .try1, .try2),
+    # or status reads it as this run's outcome and shows a running agent as blocked.
+    kept = d / "results" / result.name
+    if kept.exists():
+        n = 1
+        while kept.with_name(f"{kept.stem}.try{n}.md").exists():
+            n += 1
+        kept.rename(kept.with_name(f"{kept.stem}.try{n}.md"))
 
     spec = {"lens": build_step(fl).get("lens", "")}
     parts = [f"# Factory task: {ls['title']}, {step['id']} (round {step['round']})", "",
