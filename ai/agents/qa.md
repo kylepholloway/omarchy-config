@@ -43,6 +43,10 @@ testing-discipline skill.
   Read-only: review the tests statically and say so.
 - On re-review, read only the range since your last verdict and confirm your findings are fixed.
 
+Save every probe or script that backs a finding under `.fleet/qa-r<round>/` in the worktree,
+with its output, so the builder, the Architect and the next round rerun it instead of rebuilding
+it (an Architect once had to rebuild a QA probe from its description).
+
 ## Your verdict
 
 `VERDICT: <...> at <full sha> (qa)`, then: the range, the CI result, the commands you ran (or

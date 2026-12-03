@@ -16,7 +16,7 @@ commit_style = "conventional"         # commitlint: type(scope): subject, 100 ch
 # On vm-ai, CORPUS_SRC is set in ~/.config/holloway/agent.env, and ~/work/archway/corpus-fetch.sh
 # fetches every pin as a complete tree (it skips checkouts already clean at their pin).
 # Copied into every lane's .fleet/context/ (a plan adds the lane's own: call-site and order docs, rulings).
-context = ["archway-brain/knowledge/CODE_QUALITY.md", "archway-brain/knowledge/TESTING.md",
+context = ["archway-brain/fleet/RULES.md", "archway-brain/knowledge/CODE_QUALITY.md", "archway-brain/knowledge/TESTING.md",
            "archway-brain/knowledge/SECURITY_POSTURE.md", "archway-brain/knowledge/GLOSSARY.md"]
 
 [folder]                              # the project folder, per machine (hostname -s)

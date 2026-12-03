@@ -315,6 +315,9 @@ def agent_stalled(alive, terminal, started):
 
 
 def close_tab_of(terminal):
+    if not has_desktop():  # the homelab has no Herdr desktop: end the terminal itself
+        subprocess.run(["hc", "kill", terminal], capture_output=True, timeout=30)
+        return
     r = subprocess.run(["herdr-app", "ls"], capture_output=True, text=True, timeout=30)
     for sp in json.loads(r.stdout).get("spaces", []):
         for tab in sp["tabs"]:
@@ -851,6 +854,7 @@ def run_gate(w, d, cmds, cwd, tag):
             f.write(f"$ {cmd}\n")
             f.flush()
             r = subprocess.run(cmd, shell=True, cwd=str(cwd), stdout=f, stderr=subprocess.STDOUT, timeout=3600)
+            f.write(f"\nexit={r.returncode}\n")  # reviewers read the logs, not the lead's terminal
         if r.returncode:
             tail = "\n".join(path.read_text().splitlines()[-30:])
             log(w, f"{d.name}: {tag}: `{cmd}` failed ({r.returncode}); log {path}")
@@ -997,7 +1001,21 @@ def prepush(w, d, ls, repo, wt, full):
     if marks:
         die(f"conflict markers in the diff at {full[:9]}: {marks[0]}")
     cmds = repo.get("prepush", [])
-    run_gate(w, d, cmds, wt, f"prepush-{full[:9]}")
+    # The factory's untracked files (.fleet/, .factory/, PR_BODY.md) aren't the repo's: a formatter
+    # check over the tree failed on them (82 files on f699). Set them aside for the gate only.
+    aside = Path(str(wt) + ".factory-aside")
+    moved = []
+    try:
+        aside.mkdir(exist_ok=True)
+        for name in (".fleet", ".factory", "PR_BODY.md"):
+            if (Path(wt) / name).exists():
+                shutil.move(str(Path(wt) / name), str(aside / name))
+                moved.append(name)
+        run_gate(w, d, cmds, wt, f"prepush-{full[:9]}")
+    finally:
+        for name in moved:
+            shutil.move(str(aside / name), str(Path(wt) / name))
+        shutil.rmtree(aside, ignore_errors=True)
     ls["prepush"] = {"sha": full, "ok": True, "ran": cmds, "at": now()}
     write_json(d / "state.json", ls)
     if cmds:
@@ -1371,7 +1389,10 @@ def cmd_launch(a):
                 "model": OTHER[ls["builder"]], "round": ls["round"]}
     else:
         changes = [s for s in steps if s["review"] and s["status"] in ("changes", "blocked")]
-        want = a.step or ("build" if changes else next((s["id"] for s in steps if s["status"] == "waiting"), None))
+        # A blocked build (it asked the lead something) relaunches build in the same round; a plain
+        # launch once skipped past it to the next waiting review.
+        build_blocked = any(s["id"] == "build" and s["status"] == "blocked" for s in steps)
+        want = a.step or ("build" if changes or build_blocked else next((s["id"] for s in steps if s["status"] == "waiting"), None))
         if not want:
             die(f"{a.lane}: nothing to launch ({next_action(ls, fl)})")
         step = next((s for s in steps if s["id"] == want), None) or die(f"{a.lane}: no step {want!r} in flow {ls['flow']}")
@@ -1930,7 +1951,7 @@ def inbox(works):
                 items.append({"kind": "merge", "rank": 3, "work": ref, "lane": l["id"],
                               "title": f"{l['title']}: ready to merge (production)",
                               "detail": f"every stage approved, CI green · {ship.get('url', '')}", "url": ship.get("url")})
-            if "fix-round limit" in l["next"] or "ruling given" in l["next"]:
+            if False:  # the fix-round limit and rulings are the lead's; it asks Kyle with factory ask
                 items.append({"kind": "ruling", "rank": 2, "work": ref, "lane": l["id"], "round": l["round"],
                               "title": f"{l['title']}: stuck after {l['round']} fix rounds", "detail": l["next"]})
         dfile = Path(w["path"]) / "dismissed.json"
