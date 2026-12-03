@@ -48,6 +48,10 @@ Last, after CI is green at the head and `factory ship` refreshed the body. The f
 path: every verdict, the CI result, the PR body's "Record at the head", carried or bridged
 approvals and why.
 
+Never tell an agent what its sandbox can or can't reach (GitHub, the network, a tool): you don't
+know, and a wrong claim sends it down the wrong path. Give it the record by path; it checks what
+it can and says what it couldn't.
+
 ## Re-review
 
 "Re-review of `<last reviewed sha>..<new head>`": the earlier verdict's findings to check,

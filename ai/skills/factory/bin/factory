@@ -145,7 +145,14 @@ LOGIN = ["sh", "-lc", 'exec "$@"', "sh"]
 
 
 def hc_name(*parts):
-    n = re.sub(r"[^a-z0-9_-]+", "-", "-".join(parts).lower()).strip("-")
+    """A terminal name of 32 characters or fewer. The first part (the work slug) is shortened, never
+    the lane, step or round: cutting the end once gave a fix round its round-0 builder's name,
+    and hc refused it as name_taken."""
+    clean = lambda x: re.sub(r"[^a-z0-9_-]+", "-", str(x).lower()).strip("-")
+    tail = "-".join(clean(p) for p in parts[1:] if clean(p))
+    head = clean(parts[0]) if parts else ""
+    room = 32 - len(tail) - (1 if tail and head else 0)
+    n = "-".join(x for x in (head[:max(room, 0)].rstrip("-"), tail) if x)
     return n[:32].rstrip("-")
 
 
@@ -388,7 +395,7 @@ def fill_context(w, ls, p, wt):
         return []
     ctx = Path(wt) / ".fleet" / "context"
     ctx.mkdir(parents=True, exist_ok=True)
-    exclude_in(wt, ".fleet/", ".factory/")
+    exclude_in(wt, ".fleet/", ".factory/", "/PR_BODY.md")
     repo = p.get("repos", {}).get(ls["repo"], {})
     wanted = [*p.get("context", []), *repo.get("context", []), *plan_lane(w, ls["lane"]).get("context", [])]
     copied, missing = [], []
@@ -724,6 +731,7 @@ def cmd_status(a):
     st = work_state(w)
     states = refresh(w)
     queue_lanes(w, states)
+    finish_if_done(w, st, states)
     # Codex's weekly limit, from its panes: recorded at each check-in, and Kyle is asked near the end.
     left = codex_budget(states) if not a.json else None
     budget = None
@@ -762,6 +770,18 @@ def cmd_status(a):
         print(text)
     if a.json:
         print(json.dumps({"work": st, "lanes": states}, indent=2))
+
+
+def finish_if_done(w, st, states):
+    """Mark the work done once every lane is merged, handed to Kyle, or has nothing to run."""
+    def finished(ls):
+        sh = ls.get("ship") or {}
+        nothing = all(x["status"] == "skipped" for x in ls["steps"])
+        return nothing or (sh.get("status") in ("merged", "kyle") and sh.get("head") == ls.get("head"))
+    if st.get("status") == "running" and states and all(finished(ls) for ls in states.values()):
+        st.update(status="done", done=now())
+        write_json(w / "state.json", st)
+        log(w, "done: every lane merged or with Kyle")
 
 
 def queue_lanes(w, states):
@@ -1392,7 +1412,7 @@ def cmd_launch(a):
     cwd = Path(a.cwd or ls.get("worktree") or p["root"]).expanduser()
     inbox = cwd / ".factory"
     inbox.mkdir(exist_ok=True)
-    common = exclude_in(cwd, ".factory/", ".fleet/")
+    common = exclude_in(cwd, ".factory/", ".fleet/", "/PR_BODY.md")
     context = fill_context(w, ls, p, cwd) if ls.get("worktree") and not a.cwd else []
     result = inbox / f"result-{a.lane}-{tag}.md"
     result.unlink(missing_ok=True)
