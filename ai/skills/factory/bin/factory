@@ -1472,8 +1472,52 @@ def cmd_launch(a):
         steps.append({**step, "status": "running", "started": now(), "agent": terminal, "result": str(result)})
     ls.setdefault("runs", []).append(step["id"])
     write_json(d / "state.json", ls)
+    watch_for_lead(w, a.lane, step["id"], terminal, result)
     log(w, f"{a.lane}: launched {step['id']} round {step['round']} on {model}{f' ({tier})' if tier else ''} ({terminal})")
     print(f"{name}: {model}{f' {tier}' if tier else ''} in {terminal}; result → {result}")
+
+
+def watch_for_lead(w, lane, step_id, terminal, result):
+    """Wake the lead the moment this agent finishes, instead of at its next 30-minute check-in.
+    hc already types a note into the parent when an agent blocks; it says nothing when one is
+    done, so a finished build once sat unnoticed. A detached `factory watch` waits on the agent
+    and sends the lead one line."""
+    lead = os.environ.get("HC_TERMINAL_ID")
+    if not (terminal and lead):
+        return
+    ref = f"{w.parent.name}/{w.name}"
+    subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "watch", ref, lane, step_id, terminal, lead, str(result)],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def cmd_watch(a):
+    """Internal: wait for one agent to stop, then tell the lead (see watch_for_lead)."""
+    started = time.time()
+    while True:
+        r = subprocess.run(["hc", "wait", a.terminal, "--json", "--timeout", "900"], capture_output=True, text=True)
+        try:
+            out = json.loads(r.stdout)
+        except json.JSONDecodeError:
+            out = {}
+        status, why = out.get("status"), out.get("reason")
+        if not out:  # hc gone or the terminal removed: say so once
+            why = "unknown"
+            break
+        if why == "timeout" or status in ("working", "blocked"):  # blocked: hc's own note covers it
+            time.sleep(5 if status == "blocked" else 0)
+            continue
+        # A start can look idle before the task lands; a real finish writes its result.
+        if status in ("done", "idle") and not Path(a.result).exists() and time.time() - started < 180:
+            time.sleep(30)
+            continue
+        break
+    what = {"done": "finished", "idle": "finished", "error": "hit an error"}.get(status, f"stopped ({why or status})")
+    if out.get("ended") and out.get("exit_code") is not None:
+        what = f"exited ({out.get('exit_code')})"
+    msg = (f"factory: {a.lane} · {a.step} in {a.terminal} {what}"
+           f"{'' if Path(a.result).exists() else '; it wrote no result file'}. "
+           f"Run factory status {a.work} --changes and do the lane's next action now.")
+    subprocess.run(["hc", "send", a.lead, msg], capture_output=True, text=True, timeout=120)
 
 
 def start_failed(terminal):
@@ -1827,6 +1871,10 @@ def main():
     s = sub.add_parser("ask"); s.add_argument("work"); s.add_argument("question", nargs="+"); s.add_argument("--lane"); s.set_defaults(f=cmd_ask)
     s = sub.add_parser("answer"); s.add_argument("work"); s.add_argument("n", type=int); s.add_argument("answer", nargs="+"); s.set_defaults(f=cmd_answer)
     s = sub.add_parser("log"); s.add_argument("work"); s.add_argument("text", nargs="+"); s.set_defaults(f=cmd_log)
+    s = sub.add_parser("watch", help=argparse.SUPPRESS)
+    for x in ("work", "lane", "step", "terminal", "lead", "result"):
+        s.add_argument(x)
+    s.set_defaults(f=cmd_watch)
     a = ap.parse_args()
     WORK.mkdir(parents=True, exist_ok=True)
     a.f(a)

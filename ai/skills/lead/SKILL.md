@@ -17,6 +17,15 @@ Run lean. The rigor stays; the waste goes: re-running work, re-reading what didn
 too much in parallel. The Archway extraction fleet spent 53% of Claude's week in two days and
 most of Codex's that way.
 
+## Being woken
+
+You don't wait for the clock. Every agent `$F launch` starts gets a watcher: when it finishes,
+errors or exits, a line arrives here ("factory: <lane> · <step> in <terminal> finished ...").
+Treat it as a check-in right away: `$F status <work> --changes`, then the lane's next action.
+When an agent blocks (a permission prompt, a question), hc types `<hc>... is blocked</hc>`: read
+its screen and unblock it, or ask Kyle. The 30-minute check-in below is the backstop for anything
+these miss.
+
 ## Every check-in
 
 Wake every 30 minutes while lanes run. **First thing in the session, schedule it** with
