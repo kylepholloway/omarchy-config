@@ -25,7 +25,10 @@ instructions: read them before you start.
 
 ## Your result file
 
-Write it to the path your brief gives, and nowhere else. The first line is exactly one of:
+Write it to the path your brief gives, and nowhere else, before you end your turn: nobody
+reads your screen, and a turn that ends without the file stalls the lane. Never leave a command
+running in the background to wait on (CI, a watch, a server); run it in the foreground with a
+timeout, or say in the file what you couldn't confirm. The first line is exactly one of:
 
 - Builders: `HANDOFF: DONE at <full sha>`, `HANDOFF: DONE uncommitted` (a sandbox that can't
   commit; give the commit header for the lead), or `HANDOFF: BLOCKED`

@@ -1807,6 +1807,7 @@ def cmd_close(a):
 def cmd_watch(a):
     """Internal: wait for one agent to stop, then tell the lead (see watch_for_lead)."""
     started = time.time()
+    idle_since, what_override = None, None
     while True:
         # A written result means finished, even when the agent still reports "working": one left a
         # background shell running, so hc never saw it stop and its lead slept through the verdict.
@@ -1825,6 +1826,21 @@ def cmd_watch(a):
         if not out:  # hc gone or the terminal removed: say so once
             why = "unknown"
             break
+        # Idle at its prompt with only a background shell left ("1 shell still running"), and no
+        # result: it ended its turn waiting on that shell, and hc still calls it working.
+        if status == "working" and not Path(a.result).exists():
+            g = subprocess.run(["hc", "get", a.terminal], capture_output=True, text=True, timeout=30)
+            try:
+                msg = (json.loads(g.stdout).get("status") or {}).get("msg") or ""
+            except json.JSONDecodeError:
+                msg = ""
+            if "shell" in msg and "running" in msg:
+                idle_since = idle_since or time.time()
+                if time.time() - idle_since > 300:
+                    what_override = "is idle with a background shell running and no result (it ended its turn waiting on it)"
+                    break
+            else:
+                idle_since = None
         if why == "timeout" or status in ("working", "blocked"):  # blocked: hc's own note covers it
             time.sleep(5 if status == "blocked" else 0)
             continue
@@ -1836,6 +1852,8 @@ def cmd_watch(a):
     what = {"done": "finished", "idle": "finished", "error": "hit an error"}.get(status, f"stopped ({why or status})")
     if out.get("ended") and out.get("exit_code") is not None:
         what = f"exited ({out.get('exit_code')})"
+    if what_override:
+        what = what_override
     msg = (f"factory: {a.lane} · {a.step} in {a.terminal} {what}"
            f"{'' if Path(a.result).exists() else '; it wrote no result file'}. "
            f"Run factory status {a.work} --changes and do the lane's next action now.")
