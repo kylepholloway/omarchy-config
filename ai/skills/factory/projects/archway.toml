@@ -10,6 +10,8 @@ commit_style = "conventional"         # commitlint: type(scope): subject, 100 ch
 # timing and memory harnesses in archway-brain/knowledge/engine/measurement/. The pinned corpus
 # checkouts (about 3 GB, not in git) are in the project folder's corpus-src/; point CORPUS_SRC at it
 # on each machine, and check every checkout is at its pin before a rescore (archway-extractors#720).
+# On vm-ai, CORPUS_SRC is set in ~/.config/holloway/agent.env, and ~/work/archway/corpus-fetch.sh
+# fetches every pin as a complete tree (it skips checkouts already clean at their pin).
 # Copied into every lane's .fleet/context/ (a plan adds the lane's own: call-site and order docs, rulings).
 context = ["archway-brain/knowledge/CODE_QUALITY.md", "archway-brain/knowledge/TESTING.md",
            "archway-brain/knowledge/SECURITY_POSTURE.md", "archway-brain/knowledge/GLOSSARY.md"]
