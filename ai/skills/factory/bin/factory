@@ -20,6 +20,7 @@ The lead (a Claude session) decides; this tool does the bookkeeping and the laun
   factory preview <work> <lane>                push the lane, wait for its Vercel preview URL (for design/QA)
   factory ship <work> <lane>                   pre-push gate, push, PR with verdicts, CI before Security, merge
   factory lead <work>                          start the fleet's lead session (after approval)
+  factory close <work>                         the lead's last act once done: end its agents and itself
   factory ask <work> <question> [--lane L]     the lead asks Kyle (his Inbox)
   factory answer <work> <n> <answer>           Dispatch sends Kyle's answer to the lead
   factory log <work> <text>                    add a newest-first line to log.md
@@ -1543,6 +1544,53 @@ def display_name(w, lane, step):
     return f"{name} · {lane}" if max_active(w) > 1 else name
 
 
+def cmd_close(a):
+    """Close out a finished work: every agent it started is ended (their results stay in the work
+    folder), leftover worktrees go, and the lead's own session ends last. The lead runs this as
+    its final act, after its summary and lessons.md are written; Dispatch reads them from the
+    work folder afterwards."""
+    w = find_work(a.work)
+    st = work_state(w)
+    ref = f"{w.parent.name}/{w.name}"
+    if st.get("status") != "done" and not a.force:
+        die(f"{ref} is {st.get('status')}, not done: finish or re-scope its lanes first (--force closes it anyway)")
+    if not (w / "lessons.md").exists() and not a.force:
+        die("write lessons.md first (what went wrong and the rule that came out of it; 'none' is fine)")
+    me = os.environ.get("HC_TERMINAL_ID")
+    lead = None
+    for addr in (live_terminals() or {}):
+        g = subprocess.run(["hc", "get", addr], capture_output=True, text=True, timeout=20)
+        try:
+            labels = json.loads(g.stdout).get("labels") or {}
+        except json.JSONDecodeError:
+            continue
+        if labels.get("factory.lead") == ref:
+            lead = addr
+        elif labels.get("factory.work") == ref and addr != me:
+            subprocess.run(["hc", "kill", addr], capture_output=True, timeout=30)
+            subprocess.run(["hc", "rm", addr], capture_output=True, timeout=30)
+            print(f"ended {addr}")
+    p = project(st["project"])
+    for lane_dir in sorted((w / "lanes").glob("*")):
+        ls = read_json(lane_dir / "state.json") if (lane_dir / "state.json").exists() else {}
+        wt, repo = ls.get("worktree"), p.get("repos", {}).get(ls.get("repo"), {})
+        if wt and Path(wt).exists() and repo:
+            if dirty(wt):
+                print(f"kept {wt}: it has uncommitted changes", file=sys.stderr)
+                continue
+            done_with(p, repo, wt, ls.get("branch") or "")
+            print(f"removed {wt}")
+    st.update(status="closed", closed=now())
+    write_json(w / "state.json", st)
+    log(w, "closed: agents ended, worktrees removed")
+    print(f"{ref} closed; results, log.md and lessons.md stay in {w}")
+    target = lead or me
+    if target:  # the lead last, a moment after this command returns, so its own turn can end
+        subprocess.Popen(["sh", "-c", f"sleep 5; hc kill {target}"], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        print(f"the lead's session ({target}) ends in a few seconds")
+
+
 def cmd_watch(a):
     """Internal: wait for one agent to stop, then tell the lead (see watch_for_lead)."""
     started = time.time()
@@ -1958,6 +2006,8 @@ def main():
     s = sub.add_parser("answer"); s.add_argument("work"); s.add_argument("n", type=int); s.add_argument("answer", nargs="+"); s.set_defaults(f=cmd_answer)
     s = sub.add_parser("dismiss"); s.add_argument("work"); s.add_argument("id"); s.set_defaults(f=cmd_dismiss)
     s = sub.add_parser("log"); s.add_argument("work"); s.add_argument("text", nargs="+"); s.set_defaults(f=cmd_log)
+    s = sub.add_parser("close"); s.add_argument("work"); s.add_argument("--force", action="store_true")
+    s.set_defaults(f=cmd_close)
     s = sub.add_parser("watch", help=argparse.SUPPRESS)
     for x in ("work", "lane", "step", "terminal", "lead", "result"):
         s.add_argument(x)

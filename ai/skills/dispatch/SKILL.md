@@ -57,6 +57,10 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
 - **His answers go back** with `$F answer <work> <n> "<answer>"` for a lead's question (it
   sends it to the lead's session and clears the Inbox item), or `hc send <lead terminal>
   "<message>"` for anything else. The lead's terminal is `lead` in `$F board`.
+- **A fleet ends** with its lead's "done" line here, then `factory close` (the lead runs it): its
+  agents and its own session end, and the work shows `closed`. Its folder (results, `log.md`,
+  `lessons.md`) stays on the machine that ran it; read it with `hc exec --on <machine>`. A lead
+  still open on a done work missed the close: tell it to run `factory close <work>`.
 - **Lessons:** when a fleet finishes (or a lead flags one), read its `lessons.md` and bring Kyle
   the ones that name a role, skill or flow to change, with the change you'd make. On his OK, edit
   it in omarchy-config `ai/` and commit; that's how the library improves.

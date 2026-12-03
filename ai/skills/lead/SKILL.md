@@ -126,6 +126,19 @@ every result's `Brief:` line. When a lesson would have been prevented by a role,
 flow, say so in `lessons.md` and in your final summary, naming the file to change; Dispatch
 brings it to Kyle. The library only gets better through these.
 
+## Finishing
+
+When `$F status` shows the work `[done]` (every lane merged or with Kyle):
+
+1. Close the tracker (the parent issue and any lane tickets still open).
+2. Finish `lessons.md`: every lesson names the file to change (a role, skill, flow or the
+   factory). Write "none" if nothing went wrong.
+3. `$F log <work> "<summary>"`: what merged, with PR numbers, and anything left on purpose.
+4. Tell Dispatch in one line: `hc send <dispatcher> "<work> done: <summary>; lessons in
+   lessons.md"` (the dispatcher's terminal is `dispatcher` in the work's state.json).
+5. `$F close <work>`: it ends every agent the work started, removes leftover worktrees and
+   ends your own session a few seconds later. Your check-in cron goes with it.
+
 ## Asking Kyle
 
 `$F ask <work> "<the exact question, with your recommendation>" --lane <lane>`. It shows in his
