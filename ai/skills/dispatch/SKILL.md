@@ -44,7 +44,8 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
    A change request arrives as a message here: revise `plan.toml`, run `$F review` again.
 4. On approval ("Kyle approved the plan for ..."): `$F approve <work>`. Create the tickets if
    the project has a tracker (an epic or parent issue, one ticket per lane; link them in
-   `log.md`). Then `$F lead <work>`: it starts the fleet's lead (the `lead` skill), which runs
+   `log.md`). Start every ticket's body with "Factory fleet `<project>/<work>`": `factory close`
+   finds the tickets by it and closes them. Then `$F lead <work>`: it starts the fleet's lead (the `lead` skill), which runs
    the work from there; the FLEET tag moves to it. You go back to being Kyle's desk.
 
 ## Triage

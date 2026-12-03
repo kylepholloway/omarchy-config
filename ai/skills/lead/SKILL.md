@@ -128,16 +128,24 @@ brings it to Kyle. The library only gets better through these.
 
 ## Finishing
 
+A fleet ends tidy: nothing of it left running, checked out or open. Anything long-running you
+start for a lane (a dev server, a watcher, a database) runs as an hc terminal with
+`--label=factory.work=<work>` or a Docker container with `--label factory.work=<work>`, so the close
+finds it; a local Supabase started from a lane's worktree is found by its project id.
+
 When `$F status` shows the work `[done]` (every lane merged or with Kyle):
 
-1. Close the tracker (the parent issue and any lane tickets still open).
-2. Finish `lessons.md`: every lesson names the file to change (a role, skill, flow or the
+1. Finish `lessons.md`: every lesson names the file to change (a role, skill, flow or the
    factory). Write "none" if nothing went wrong.
-3. `$F log <work> "<summary>"`: what merged, with PR numbers, and anything left on purpose.
-4. Tell Dispatch in one line: `hc send <dispatcher> "<work> done: <summary>; lessons in
-   lessons.md"` (the dispatcher's terminal is `dispatcher` in the work's state.json).
-5. `$F close <work>`: it ends every agent the work started, removes leftover worktrees and
-   ends your own session a few seconds later. Your check-in cron goes with it.
+2. `$F close <work> --summary "<what merged, with PR numbers, and anything left on purpose>"`.
+   It refuses, listing what's missing, until every lane's pull request is merged on GitHub, no
+   worktree has uncommitted changes and lessons.md is written. Then it ends every agent and
+   terminal the work started, stops its containers and local Supabase, removes each lane's
+   worktree, local branch and remote branch, removes base checkouts no open work uses, closes
+   the work's tracker tickets with the summary, sends Dispatch the summary and the lessons, and
+   ends your session (and your check-in cron) last.
+
+A lane waiting on Kyle's merge keeps the fleet open: close refuses until he merges it.
 
 ## Asking Kyle
 
