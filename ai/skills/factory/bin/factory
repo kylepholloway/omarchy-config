@@ -2074,7 +2074,9 @@ def cmd_lead(a):
         if root.startswith("~"):  # hc doesn't expand ~; use that machine's home
             home = subprocess.run(["hc", "exec", "--on", machine, "--", "sh", "-c", "echo $HOME"], capture_output=True, text=True, timeout=60).stdout.strip()
             root = home + root[1:]
-        tar = subprocess.run(["tar", "-C", str(w.parent), "-cf", "-", w.name], capture_output=True, timeout=60)
+        # COPYFILE_DISABLE: macOS tar otherwise adds a ._<name> file per file (105 on one fleet).
+        tar = subprocess.run(["tar", "-C", str(w.parent), "-cf", "-", w.name], capture_output=True, timeout=60,
+                             env={**os.environ, "COPYFILE_DISABLE": "1"})
         put = subprocess.run(["hc", "exec", "--on", machine, "-i", "--", "sh", "-c",
                               f"mkdir -p ~/.factory/work/{w.parent.name} && tar -C ~/.factory/work/{w.parent.name} -xf -"],
                              input=tar.stdout, capture_output=True, timeout=120)
