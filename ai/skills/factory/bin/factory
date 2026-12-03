@@ -1780,7 +1780,15 @@ def cmd_watch(a):
     """Internal: wait for one agent to stop, then tell the lead (see watch_for_lead)."""
     started = time.time()
     while True:
-        r = subprocess.run(["hc", "wait", a.terminal, "--json", "--timeout", "900"], capture_output=True, text=True)
+        # A written result means finished, even when the agent still reports "working": one left a
+        # background shell running, so hc never saw it stop and its lead slept through the verdict.
+        res = Path(a.result)
+        if res.exists() and time.time() - res.stat().st_mtime > 30:
+            parsed = parse_result(res)
+            if parsed and parsed[0] != "unreadable":
+                out, status, why = {"status": "done"}, "done", "result"
+                break
+        r = subprocess.run(["hc", "wait", a.terminal, "--json", "--timeout", "120"], capture_output=True, text=True)
         try:
             out = json.loads(r.stdout)
         except json.JSONDecodeError:
