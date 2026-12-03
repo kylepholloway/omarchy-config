@@ -505,6 +505,8 @@ def refresh(w):
 def next_action(st, fl):
     """What the lead should do next for a lane, in plain words."""
     steps = st["steps"]
+    if st.get("paused"):
+        return f"paused: {st['paused']}; it resumes when that merges"
     if any(s["status"] == "blocked" for s in steps):
         s = next(s for s in steps if s["status"] == "blocked")
         if s.get("role") == "builder":
