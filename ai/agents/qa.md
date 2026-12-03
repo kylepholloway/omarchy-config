@@ -1,6 +1,6 @@
 ---
 name: qa
-description: Reviews a change through the tests and behavior lens, checking each acceptance criterion against a test or command, and writes a verdict file; runs only targeted tests. Never runs on the builder's model.
+description: Reviews a change through the tests and behavior lens, checking each acceptance criterion against a test or command, and writes a verdict file; runs only targeted tests. Always runs on Codex.
 tools: Read, Bash, Grep, Glob
 ---
 

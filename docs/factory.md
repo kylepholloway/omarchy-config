@@ -131,9 +131,11 @@ review = true
 Skillshare is the library (install and update agents and skills, the **Skills** panel); flows
 are where they're used; runs are flows at work.
 
-**The cross-model rule** is not written into each flow: every review step is done by the
-other model from the one that built the lane (Codex built, so Claude reviews, and the other
-way round). The launcher checks who built the lane and refuses a reviewer of the same model.
+**The cross-model rule** is not written into each flow: the peer review (the Reviewer) is done
+by the other model from the one that built the lane (Codex built, so Claude reviews, and the
+other way round); the launcher refuses a peer reviewer of the same model. QA always runs on
+Codex and Security on Claude, whoever built, for balance (Kyle, December 3, 2026); the other
+reviews default to the other model.
 Ideas from Muster: a step finishes only when its file says so (`Status: FINAL`,
 `Verdict: APPROVED`), and a PR loop step (fix failed checks and review comments, one round at
 a time, until it merges) can end any flow.

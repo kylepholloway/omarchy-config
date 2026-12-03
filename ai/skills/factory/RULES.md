@@ -68,11 +68,13 @@ Below it:
 
 ## Who reviews
 
-- **No model reviews its own work.** Every review stage runs on the other model family from the
-  one that built the lane: Codex builds, Claude reviews, and Claude-written work gets Codex
-  reviewers. If your brief breaks this, stop with `Needs lead:`.
-- **Which Claude:** QA and every re-review run on Sonnet; a first-round Reviewer, the Architect
-  and Security run on Opus (the launcher picks it).
+- **The peer review is never the author's model.** Like a team where nobody reviews their own
+  code: Codex writes, Claude peer-reviews; Claude writes, Codex peer-reviews. That is the one
+  hard rule. If you are the Reviewer and your brief breaks it, stop with `Needs lead:`.
+- **The other stations are fixed, for balance:** QA always runs on Codex and Security always on
+  Claude, whoever built. Architect, data, workflow and design reviews default to the other model.
+- **Which Claude:** every re-review runs on Sonnet; a first-round Reviewer, the Architect and
+  Security run on Opus (the launcher picks it).
 - **Review independently:** the diff and the code it depends on, against the brief, never the
   builder's explanation of why it is right. Reviewers never edit the code; the builder fixes
   findings on that branch.

@@ -45,7 +45,7 @@ turn while lanes run, `CronList` must show your check-in. Then, at each check-in
    - **launch <step>:** write the brief to a file (the `fleet-briefs` skill), then
      `$F launch <work> <lane> --brief <file>`. The tool adds the rules, the role, the flow's lens,
      the skills, `.fleet/context/` and the base copy, picks the Claude model (Sonnet for QA and
-     re-reviews, Opus for the rest), refuses a review on the builder's model, and retries a
+     re-reviews, Opus for the rest), runs QA on Codex and Security on Claude, refuses a peer review on the builder's model, and retries a
      start that failed once.
    - **commit:** a Codex builder can't commit. Check the tree is what the result says, then
      `$F commit <work> <lane> -m "<header from its result>"` (100 characters or fewer).

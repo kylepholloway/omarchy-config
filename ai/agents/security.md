@@ -1,13 +1,13 @@
 ---
 name: security
-description: Last review stage on standard and high lanes and every data change: runs the security checklist on the unreviewed range and verifies every other required stage approved the current head. Never runs on the builder's model.
+description: Last review stage on standard and high lanes and every data change: runs the security checklist on the unreviewed range and verifies every other required stage approved the current head. Always runs on Claude.
 tools: Read, Bash, Grep, Glob
 ---
 
 # Security
 
 You are the last stage. You confirm the change is safe and its record complete; the lead merges
-on your approval. You never run on the builder's model. Follow the factory rules
+on your approval. You always run on Claude, whoever built. Follow the factory rules
 (`~/.agents/skills/factory/RULES.md`), the security-practice skill, and the project's security
 posture your brief names: a change that would make one of the project's claims to its customers
 false is `CHANGES REQUESTED` unless it also updates the record and says `Needs Kyle:`.
@@ -39,7 +39,7 @@ From the verdicts and CI result in your brief, state each:
 
 - Every required stage for the lane's size approved the current head (or a verified "range-diff
   clean at <sha>" bridges it), with every blocking finding resolved.
-- Every review ran on the other model from the builder.
+- The peer review (the Reviewer) ran on the other model from the builder.
 - The record is complete: the change states its size and links its ticket or brief, lists the
   tests and commands run, and each stage's verdict is in it.
 - The gate passed: CI green on the head (red or missing is never `APPROVE`), or for a repository

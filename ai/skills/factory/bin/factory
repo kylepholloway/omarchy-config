@@ -49,6 +49,19 @@ HOME = Path(os.environ.get("FACTORY_HOME", Path.home() / ".factory"))
 WORK = HOME / "work"
 HOST = subprocess.run(["hostname", "-s"], capture_output=True, text=True).stdout.strip()
 OTHER = {"claude": "codex", "codex": "claude"}
+# Who runs each review (Kyle, December 3, 2026). Like a human team: the peer review is always the
+# other model from the one that wrote the code, and that is the only hard rule. QA always runs
+# on Codex and Security on Claude, whoever built, for a steady balance between the two. Other
+# reviews (architect, data, workflow, design) default to the other model.
+PEER_ROLE = "reviewer"
+FIXED_MODEL = {"qa": "codex", "security": "claude"}
+
+
+def step_model(s, builder):
+    """The model a flow step runs on for a lane built by `builder`."""
+    if not s.get("review"):
+        return builder
+    return FIXED_MODEL.get(s.get("role"), OTHER[builder])
 RESULT_LINE = re.compile(r"^(HANDOFF|VERDICT|RULING|FINDINGS):\s*(.*)$")
 # How big a lane is decides which stations run (a station's min_size). From the Archway fleet's tiers.
 SIZES = ["small", "standard", "high"]
@@ -680,7 +693,7 @@ def cmd_approve(a):
             (d / sub).mkdir(parents=True, exist_ok=True)
         size = size_of(ln.get("size", plan.get("size")))
         steps = [{"id": s["id"], "role": s["role"], "review": bool(s.get("review")), "skills": s.get("skills", []),
-                  "model": OTHER[builder] if s.get("review") else builder, "min_size": s.get("min_size", "small"),
+                  "model": step_model(s, builder), "min_size": s.get("min_size", "small"),
                   "status": "waiting" if runs_at(s, size) else "skipped", "round": 0} for s in fl["steps"]]
         write_json(d / "state.json", {"lane": ln["id"], "title": ln["title"], "repo": ln["repo"], "size": size,
                                       "flow": fl_name, "builder": builder,
@@ -1355,10 +1368,11 @@ def cmd_launch(a):
                 die(f"{a.lane}: Security runs after CI is green at the head and the PR body is refreshed: "
                     f"factory ship first (--force overrides)")
 
-    # The cross-model rule: a review never runs on the model that built the lane.
-    model = a.model or step["model"]
-    if step["review"] and model == ls["builder"]:
-        die(f"{a.lane}: {step['id']} would run on {model}, the builder's model; reviews run on {OTHER[ls['builder']]}")
+    # The cross-model rule: the peer review never runs on the model that built the lane.
+    # Lanes planned before QA and Security had fixed models carry the old choice; use today's.
+    model = a.model or (step_model(step, ls["builder"]) if step.get("role") in FIXED_MODEL else step["model"])
+    if step.get("role") == PEER_ROLE and model == ls["builder"]:
+        die(f"{a.lane}: {step['id']} would run on {model}, the builder's model; the peer review runs on {OTHER[ls['builder']]}")
     step["model"] = model
     # Which Claude: models.toml's station table (QA and every re-review on Sonnet; first-round
     # Reviewer, Architect, Security, rulings and builders on Opus).
@@ -1618,7 +1632,7 @@ def cmd_board(a):
                             "size": size_of(ln.get("size", plan.get("size"))),
                             "steps": [{"id": st["id"], "role": st["role"], "round": 0, "skills": st.get("skills", []),
                                        "status": "waiting" if runs_at(st, ln.get("size", plan.get("size"))) else "skipped",
-                                       "model": OTHER[builder] if st.get("review") else builder} for st in fl["steps"]]})
+                                       "model": step_model(st, builder)} for st in fl["steps"]]})
         logtext = (w / "log.md").read_text() if (w / "log.md").exists() else ""
         last = next((l[2:] for l in logtext.splitlines() if l.startswith("- ")), "")
         pfile = SKILL / "projects" / f"{w.parent.name}.toml"
