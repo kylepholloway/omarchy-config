@@ -1075,7 +1075,10 @@ def head_record(wt, ls, base, head, sh, check):
         lines += [f"- Versions ({len(bumps)}):"] + [f"  - `{f}`: {o or 'new'} → {n}" for f, o, n in bumps[:40]]
         if len(bumps) > 40:
             lines += [f"  - and {len(bumps) - 40} more"]
-    lines += [f"- CI (`{check}`): {sh.get('status') if sh.get('status') in ('green', 'red', 'pending') else sh.get('ci', 'not read yet')}"]
+    # CI by reference, not by status: some repos rerun CI on every body edit, so writing "green"
+    # into the body restarted the run it reported (16 minutes each, on #699). Security reads the
+    # check itself at the head.
+    lines += [f"- CI: the required check `{check}` on `{head[:9]}` (GitHub shows its result above)"]
     gate = ls.get("prepush") or {}
     if gate.get("sha") == head and gate.get("ran"):
         lines += ["- Lead's pre-push gate, passed at this head: " + "; ".join(f"`{c}`" for c in gate["ran"])]
@@ -1209,7 +1212,8 @@ def cmd_ship(a):
     # The body, refreshed from the head every time it changes: the builder's text, then the record.
     body = f"{intro}\n\n{head_record(wt, ls, base, full, sh, check)}\n\n{footer}"
     digest = hashlib.sha1(body.encode()).hexdigest()
-    if sh.get("body") != digest:
+    merging = sh["status"] == "green" and not for_security and merge_owner(repo, ls) == "lead"
+    if sh.get("body") != digest and not merging:
         (d / "pr-body.md").write_text(body)
         gh(wt, "pr", "edit", pr, "--body-file", str(d / "pr-body.md"))
         sh["body"] = digest
@@ -1220,6 +1224,10 @@ def cmd_ship(a):
     elif sh["status"] == "green":
         if merge_owner(repo, ls) == "lead":
             gh(wt, "pr", "merge", pr, "--squash", "--delete-branch", "--match-head-commit", full)
+            if sh.get("body") != digest:  # after the merge, so the edit can't restart the CI it waits on
+                (d / "pr-body.md").write_text(body)
+                gh(wt, "pr", "edit", pr, "--body-file", str(d / "pr-body.md"), check=False)
+                sh["body"] = digest
             sh["status"] = "merged"
             sh["merged"] = now()
             log(w, f"{a.lane}: merged {sh['url']} into {base}")
