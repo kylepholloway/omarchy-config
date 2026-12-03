@@ -1706,7 +1706,9 @@ def cmd_lead(a):
     p = project(st["project"])
     ref = f"{w.parent.name}/{w.name}"
     task = (f"You are the lead of factory fleet {ref}. Use the lead skill: run `factory status {ref}`, then "
-            f"carry the work to done, checking in every 30 minutes (factory status --changes). Questions for Kyle go to his Inbox "
+            f"carry the work to done. Before anything else, schedule your check-ins with CronCreate every 30 minutes "
+            f"(e.g. '7,37 * * * *': run factory status {ref} --changes and the lead skill's next actions); without it you "
+            f"never wake again once your turn ends. Questions for Kyle go to his Inbox "
             f"with factory ask; his answers arrive here as messages.")
     argv = list(models()["claude"]["writes"])
     machine = remote(a.on if a.on is not None else run_machine(p))

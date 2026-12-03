@@ -19,7 +19,11 @@ most of Codex's that way.
 
 ## Every check-in
 
-Wake every 30 minutes while lanes run (your scheduler, or `/loop`). Then:
+Wake every 30 minutes while lanes run. **First thing in the session, schedule it** with
+CronCreate (`7,37 * * * *`, running `$F status <work> --changes` and this skill's next actions).
+Saying "I'll check back at 09:25" schedules nothing: a session with no cron never wakes once its
+turn ends (the first measurement lead sat idle that way on December 3, 2026). Before you end a
+turn while lanes run, `CronList` must show your check-in. Then, at each check-in:
 
 1. `$F status <work> --changes`. It reads results, moves steps on, and prints only the lanes
    whose state changed, plus Codex's weekly limit when it moved. **"no change" means you're done
