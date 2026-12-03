@@ -1611,6 +1611,7 @@ def remote_boards():
             continue
         for w in d.get("works", []):
             w["machine"] = m
+        d["machine"] = m  # Herdr's name for it (vm-ai), which hc takes; d["host"] is its hostname
         out.append(d)
     return out
 
@@ -1668,7 +1669,7 @@ def cmd_board(a):
     if not a.local:
         for d in remote_boards():
             works += d.get("works", [])
-            items += [{**i, "machine": d.get("host")} for i in d.get("inbox", [])]
+            items += [{**i, "machine": d.get("machine")} for i in d.get("inbox", [])]
     print(json.dumps({"works": works, "inbox": sorted(items, key=lambda i: i["rank"]), "host": HOST}))
 
 
