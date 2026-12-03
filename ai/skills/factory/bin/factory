@@ -544,6 +544,10 @@ def gate_key(screen):
         return "enter" if "Trust and continue" in chosen else "down"
     if "Hooks need review" in screen or "t trust all" in screen:  # Codex hooks notice
         return "esc"
+    # Codex's update notice defaults to "Update now", which runs `brew upgrade` inside the agent's
+    # tab instead of starting the agent (seen December 2, 2026). Move to a Skip option, then accept.
+    if "Update available" in screen or "Update now" in screen:   # Codex update notice
+        return "enter" if "Skip" in chosen else "down"
     if "Enter passphrase" in screen:                             # a shell's ssh-agent prompt: cancel it,
         return "ctrl+c"                                          # never answer it
     return None
