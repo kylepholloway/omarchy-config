@@ -20,6 +20,7 @@ The lead (a Claude session) decides; this tool does the bookkeeping and the laun
   factory preview <work> <lane>                push the lane, wait for its Vercel preview URL (for design/QA)
   factory ship <work> <lane>                   pre-push gate, push, PR with verdicts, CI before Security, merge
   factory lead <work>                          start the fleet's lead session (after approval)
+  factory add-lane <work> <lane> --title T --repo R [--before L...]   a lane for a running work (a ruling split work off)
   factory close <work> --summary S             the lead's last act: check it's all merged, clean up, report, end
   factory ask <work> <question> [--lane L]     the lead asks Kyle (his Inbox)
   factory answer <work> <n> <answer>           Dispatch sends Kyle's answer to the lead
@@ -397,7 +398,8 @@ def active(ls):
     """Building or in review: started, and not merged or handed to Kyle at its head."""
     sh = ls.get("ship") or {}
     finished = sh.get("status") in ("merged", "kyle") and sh.get("head") == ls.get("head")
-    return started(ls) and not finished
+    # Paused for a lane added ahead of it (factory add-lane --before): it doesn't hold a slot.
+    return started(ls) and not finished and not ls.get("paused")
 
 
 def run_number(ls, step_id):
@@ -713,6 +715,62 @@ def cmd_render(a):
     print(w / "PLAN.md")
 
 
+def make_lane(w, plan, ln):
+    """A lane's folder and state from its plan entry (at approval, or added to a running work)."""
+    fl_name, fl = lane_flow(ln)
+    builder = ln.get("builds_with", fl.get("builds_with", "codex"))
+    d = w / "lanes" / ln["id"]
+    for sub in ("briefs", "prompts", "results"):
+        (d / sub).mkdir(parents=True, exist_ok=True)
+    size = size_of(ln.get("size", plan.get("size")))
+    steps = [{"id": s["id"], "role": s["role"], "review": bool(s.get("review")), "skills": s.get("skills", []),
+              "model": step_model(s, builder), "min_size": s.get("min_size", "small"),
+              "status": "waiting" if runs_at(s, size) else "skipped", "round": 0} for s in fl["steps"]]
+    write_json(d / "state.json", {"lane": ln["id"], "title": ln["title"], "repo": ln["repo"], "size": size,
+                                  "difficulty": difficulty_of({**ln, "size": size}, plan),
+                                  "flow": fl_name, "builder": builder,
+                                  "after": ln.get("after", []), "round": 0, "steps": steps})
+
+
+def cmd_add_lane(a):
+    """Add a lane to a running work: a ruling split a fix off, or Kyle widened the scope. It goes
+    into plan.toml too (the record), and --before makes existing lanes wait for it."""
+    w = find_work(a.work)
+    st = work_state(w)
+    if st["status"] != "running":
+        die(f"{w.name} is {st['status']}: add lanes to the plan before approval, or start a new work")
+    if (w / "lanes" / a.lane).exists():
+        die(f"lane {a.lane!r} already exists")
+    plan = load_toml(w / "plan.toml")
+    ln = {"id": a.lane, "title": a.title, "repo": a.repo, "flow": a.flow, "after": a.after or []}
+    if a.size:
+        ln["size"] = a.size
+    if a.difficulty:
+        ln["difficulty"] = a.difficulty
+    if a.repo not in project(st["project"]).get("repos", {}):
+        die(f"no repo {a.repo!r} in the project")
+    make_lane(w, plan, ln)
+    for other in a.before or []:
+        f = w / "lanes" / other / "state.json"
+        if not f.exists():
+            die(f"no lane {other!r} to make wait")
+        ols = read_json(f)
+        ols["after"] = sorted(set(ols.get("after", [])) | {a.lane})
+        if started(ols):
+            ols["paused"] = f"waits for {a.lane}"  # frees its slot until that lane merges
+        write_json(f, ols)
+    block = ["", "[[lanes]]  # added " + now()[:10] + (f": {a.reason}" if a.reason else ""),
+             f"id = {json.dumps(a.lane)}", f"title = {json.dumps(a.title)}", f"repo = {json.dumps(a.repo)}",
+             f"flow = {json.dumps(a.flow)}", f"after = {json.dumps(a.after or [])}"]
+    block += [f"size = {json.dumps(a.size)}"] if a.size else []
+    block += [f"difficulty = {json.dumps(a.difficulty)}"] if a.difficulty else []
+    with open(w / "plan.toml", "a") as f:
+        f.write("\n".join(block) + "\n")
+    log(w, f"lane {a.lane} added ({a.reason or 'no reason given'})" + (f"; {', '.join(a.before)} wait for it" if a.before else ""))
+    cmd_render(argparse.Namespace(work=str(w.relative_to(WORK))))
+    print(f"added lane {a.lane}")
+
+
 def cmd_approve(a):
     w = find_work(a.work)
     st = work_state(w)
@@ -720,19 +778,7 @@ def cmd_approve(a):
         die(f"{w.name} is already {st['status']}")
     plan = load_toml(w / "plan.toml")
     for ln in plan.get("lanes", []):
-        fl_name, fl = lane_flow(ln)
-        builder = ln.get("builds_with", fl.get("builds_with", "codex"))
-        d = w / "lanes" / ln["id"]
-        for sub in ("briefs", "prompts", "results"):
-            (d / sub).mkdir(parents=True, exist_ok=True)
-        size = size_of(ln.get("size", plan.get("size")))
-        steps = [{"id": s["id"], "role": s["role"], "review": bool(s.get("review")), "skills": s.get("skills", []),
-                  "model": step_model(s, builder), "min_size": s.get("min_size", "small"),
-                  "status": "waiting" if runs_at(s, size) else "skipped", "round": 0} for s in fl["steps"]]
-        write_json(d / "state.json", {"lane": ln["id"], "title": ln["title"], "repo": ln["repo"], "size": size,
-                                      "difficulty": difficulty_of({**ln, "size": size}, plan),
-                                      "flow": fl_name, "builder": builder,
-                                      "after": ln.get("after", []), "round": 0, "steps": steps})
+        make_lane(w, plan, ln)
     st.update(status="running", approved=now())
     write_json(w / "state.json", st)
     log(w, f"approved; lanes: {', '.join(ln['id'] for ln in plan.get('lanes', []))}")
@@ -819,6 +865,13 @@ def finish_if_done(w, st, states):
 
 def queue_lanes(w, states):
     """Hold lanes that haven't started while the fleet already has max_active lanes going."""
+    # A paused lane resumes once every lane it waits for has merged (or gone to Kyle).
+    for lane, ls in states.items():
+        if ls.get("paused") and all(((states.get(x) or {}).get("ship") or {}).get("status") in ("merged", "kyle")
+                                    for x in ls.get("after", []) if x in states):
+            ls.pop("paused")
+            write_json(lane_dir(w, lane) / "state.json", ls)
+            log(w, f"{lane}: resumed (the lanes it waited for merged)")
     cap = max_active(w)
     going = [l for l, ls in states.items() if active(ls)]
     for lane, ls in states.items():
@@ -2264,6 +2317,11 @@ def main():
     s = sub.add_parser("answer"); s.add_argument("work"); s.add_argument("n", type=int); s.add_argument("answer", nargs="+"); s.set_defaults(f=cmd_answer)
     s = sub.add_parser("dismiss"); s.add_argument("work"); s.add_argument("id"); s.set_defaults(f=cmd_dismiss)
     s = sub.add_parser("log"); s.add_argument("work"); s.add_argument("text", nargs="+"); s.set_defaults(f=cmd_log)
+    s = sub.add_parser("add-lane"); s.add_argument("work"); s.add_argument("lane")
+    s.add_argument("--title", required=True); s.add_argument("--repo", required=True); s.add_argument("--flow", default="code")
+    s.add_argument("--size"); s.add_argument("--difficulty", choices=DIFFICULTIES)
+    s.add_argument("--after", nargs="*"); s.add_argument("--before", nargs="*", help="existing lanes that wait for this one")
+    s.add_argument("--reason"); s.set_defaults(f=cmd_add_lane)
     s = sub.add_parser("close"); s.add_argument("work"); s.add_argument("--force", action="store_true")
     s.add_argument("--summary", nargs="+", required=True, help="one line: what merged (PR numbers) and anything left on purpose")
     s.set_defaults(f=cmd_close)
