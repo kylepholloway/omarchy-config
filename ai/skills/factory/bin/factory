@@ -423,6 +423,8 @@ def fill_context(w, ls, p, wt):
     ctx = Path(wt) / ".fleet" / "context"
     ctx.mkdir(parents=True, exist_ok=True)
     exclude_in(wt, ".fleet/", ".factory/", "/PR_BODY.md")
+    if p.get("rules") and (p["root"] / p["rules"]).exists():  # every station reads it; keep it inside
+        shutil.copy2(p["root"] / p["rules"], ctx / "project-RULES.md")
     repo = p.get("repos", {}).get(ls["repo"], {})
     wanted = [*p.get("context", []), *repo.get("context", []), *plan_lane(w, ls["lane"]).get("context", [])]
     copied, missing = [], []
@@ -1552,7 +1554,10 @@ def cmd_launch(a):
              f"You are the **{step['role']}** for lane `{a.lane}` of `{w.parent.name}/{w.name}`, running on {model}.",
              f"Work in `{cwd}`." + (f" Branch `{ls['branch']}`." if ls.get("branch") else ""),
              f"Write your result to `{result}` (first line per the rules below), then stop.", "",
-             f"Project rules: `{p['root'] / p['rules']}`. Read them; they win any conflict.", ""]
+             # A copy inside the worktree: agents asked permission to read the original outside it,
+             # and nobody can answer another agent's prompt (each one cost a kill and relaunch).
+             f"Project rules: `{(cwd / '.fleet' / 'context' / 'project-RULES.md') if (cwd / '.fleet' / 'context' / 'project-RULES.md').exists() else p['root'] / p['rules']}`. "
+             "Read them; they win any conflict.", ""]
     contracts = sorted((w / "contracts").glob("*.md"))
     if contracts:
         parts += ["Contracts this work depends on (build and review against them exactly):"]
