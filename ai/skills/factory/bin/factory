@@ -1586,7 +1586,7 @@ def cmd_close(a):
     print(f"{ref} closed; results, log.md and lessons.md stay in {w}")
     target = lead or me
     if target:  # the lead last, a moment after this command returns, so its own turn can end
-        subprocess.Popen(["sh", "-c", f"sleep 5; hc kill {target}"], stdin=subprocess.DEVNULL,
+        subprocess.Popen(["sh", "-c", f"sleep 5; hc kill {target}; sleep 2; hc rm {target}"], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         print(f"the lead's session ({target}) ends in a few seconds")
 
