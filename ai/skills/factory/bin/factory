@@ -1502,6 +1502,8 @@ def cmd_review(a):
     r = herdr("tab.new", {"space": space_id(p["space"]), "name": "Plan", "mod": "factory", "focus": True,
                           "props": {"plan": str(w / "PLAN.md"), "work": f"{w.parent.name}/{w.name}",
                                     "dispatcher": st.get("dispatcher"), "tool": str(Path(__file__).resolve())}})
+    st["sent"] = now()  # the Inbox shows a plan only once it's been sent, not while it's a draft
+    write_json(w / "state.json", st)
     log(w, "plan sent to Kyle for review")
     print(f"Plan view open ({r.get('tab', '')}); the buttons answer {st.get('dispatcher') or 'nobody: approve with factory approve'}")
 
@@ -1573,14 +1575,14 @@ def cmd_board(a):
                             "steps": [{"id": st["id"], "role": st["role"], "round": 0, "skills": st.get("skills", []),
                                        "status": "waiting" if runs_at(st, ln.get("size", plan.get("size"))) else "skipped",
                                        "model": OTHER[builder] if st.get("review") else builder} for st in fl["steps"]]})
-        last = ""
-        if (w / "log.md").exists():
-            last = next((l[2:] for l in (w / "log.md").read_text().splitlines() if l.startswith("- ")), "")
+        logtext = (w / "log.md").read_text() if (w / "log.md").exists() else ""
+        last = next((l[2:] for l in logtext.splitlines() if l.startswith("- ")), "")
         pfile = SKILL / "projects" / f"{w.parent.name}.toml"
         pname = load_toml(pfile).get("name", w.parent.name) if pfile.exists() else w.parent.name
         works.append({"project": w.parent.name, "project_name": pname, "created": st.get("created"),
                       "id": w.name, "title": title, "status": st["status"],
                       "path": str(w), "plan": str(w / "PLAN.md"), "last": last, "lanes": out,
+                      "sent": bool(st.get("sent")) or "plan sent to Kyle for review" in logtext,
                       "dispatcher": st.get("dispatcher"), "lead": st.get("lead") or st.get("dispatcher"), "planned": planned, "size": plan.get("size", ""),
                       "contracts": [{"id": c["id"], "title": c.get("title", c["id"]), "owner": c.get("owner"),
                                      "fixed": (w / "contracts" / f"{c['id']}.md").exists()} for c in plan.get("contracts", [])]})
@@ -1597,7 +1599,7 @@ def inbox(works):
     items = []
     for w in works:
         ref = f"{w['project']}/{w['id']}"
-        if w["status"] == "planning" and (Path(w["plan"])).exists():
+        if w["status"] == "planning" and w.get("sent") and Path(w["plan"]).exists():
             items.append({"kind": "plan", "rank": 3, "work": ref, "title": f"Plan to approve: {w['title']}",
                           "detail": f"{w['project']} · {w['size']} · {w['planned']} lane{'' if w['planned'] == 1 else 's'}", "open": w["plan"]})
         qfile = Path(w["path"]) / "questions.json"
