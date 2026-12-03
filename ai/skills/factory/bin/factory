@@ -898,7 +898,10 @@ def queue_lanes(w, states):
             write_json(lane_dir(w, lane) / "state.json", ls)
             log(w, f"{lane}: resumed (the lanes it waited for merged)")
     cap = max_active(w)
-    going = [l for l, ls in states.items() if active(ls)]
+    # A lane waiting on Kyle's answer doesn't hold a slot: the fleet sat idle an hour behind one.
+    qfile = w / "questions.json"
+    asking = {q.get("lane") for q in (read_json(qfile) if qfile.exists() else []) if not q.get("answer")}
+    going = [l for l, ls in states.items() if active(ls) and l not in asking]
     for lane, ls in states.items():
         q = None
         if not started(ls) and len(going) >= cap:
@@ -1501,7 +1504,9 @@ def cmd_launch(a):
     if any(s["status"] == "running" for s in steps) and not a.force:
         die(f"{a.lane}: a step is still running (factory status); --force to start another")
     if not started(ls) and not a.force:
-        going = [l for l in lanes(w) if l != a.lane and active(read_json(w / "lanes" / l / "state.json"))]
+        qfile = w / "questions.json"
+        asking = {q.get("lane") for q in (read_json(qfile) if qfile.exists() else []) if not q.get("answer")}
+        going = [l for l in lanes(w) if l != a.lane and l not in asking and active(read_json(w / "lanes" / l / "state.json"))]
         if len(going) >= max_active(w):
             die(f"{a.lane}: queued: {len(going)} lanes already active ({', '.join(going)}), and the plan allows "
                 f"{max_active(w)} (max_active). Finish one first; --force overrides")
