@@ -49,6 +49,7 @@ SKILL = Path(__file__).resolve().parent.parent          # ai/skills/factory
 LIBRARY = SKILL.parent.parent                           # ai/
 HOME = Path(os.environ.get("FACTORY_HOME", Path.home() / ".factory"))
 WORK = HOME / "work"
+HOME_DIR = Path.home()
 HOST = subprocess.run(["hostname", "-s"], capture_output=True, text=True).stdout.strip()
 OTHER = {"claude": "codex", "codex": "claude"}
 # Who runs each review (Kyle, December 3, 2026). Like a human team: the peer review is always the
@@ -452,8 +453,28 @@ def fill_context(w, ls, p, wt):
 BUDGET = re.compile(r"week[^\n%]{0,40}?(\d{1,3})%\s*left|(\d{1,3})%\s*left[^\n]{0,20}week", re.I)
 
 
+def codex_weekly_left():
+    """Codex's weekly limit left, in percent, from its newest session log on this machine (every
+    turn records rate_limits there; the screen only shows it near the end), or None."""
+    logs = sorted((HOME_DIR / ".codex" / "sessions").glob("*/*/*/*.jsonl"), key=lambda f: f.stat().st_mtime, reverse=True)
+    for f in logs[:3]:
+        try:
+            text = f.read_text(errors="ignore")
+        except OSError:
+            continue
+        hits = re.findall(r'"rate_limits":\{.*?"primary":\{"used_percent":([\d.]+),"window_minutes":(\d+)', text)
+        weekly = [float(u) for u, mins in hits if int(mins) >= 7 * 24 * 60]
+        if weekly:
+            return max(0, round(100 - weekly[-1]))
+    return None
+
+
 def codex_budget(states):
-    """The lowest weekly limit any running Codex agent shows, or None."""
+    """Codex's weekly limit left: from its session logs, else the lowest any running Codex agent
+    shows on screen, or None."""
+    left = codex_weekly_left()
+    if left is not None:
+        return left
     seen = []
     for ls in states.values():
         for s in ls["steps"]:
