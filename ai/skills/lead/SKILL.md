@@ -24,7 +24,8 @@ errors or exits, a line arrives here ("factory: <lane> · <step> in <terminal> f
 Treat it as a check-in right away: `$F status <work> --changes`, then the lane's next action.
 When an agent blocks (a permission prompt, a question), hc types `<hc>... is blocked</hc>`: read
 its screen and unblock it, or ask Kyle. The 30-minute check-in below is the backstop for anything
-these miss.
+these miss. Claude Code fires a recurring cron up to half its period late (a 30-minute one up to
+15 minutes), and only while you're idle, so never count on its exact minute.
 
 ## Every check-in
 
