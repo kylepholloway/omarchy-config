@@ -1899,7 +1899,11 @@ def inbox(works):
                 elif s["status"] == "running" and "stopped without a result" in (s.get("note") or ""):
                     items.append({"kind": "blocked", "rank": 1, "work": ref, "lane": l["id"], "step": s["id"], "round": s["round"],
                                   "title": f"{l['title']}: {s['id']} stopped without a result", "detail": s["note"]})
-                elif s["status"] == "blocked":
+                elif s["status"] == "blocked" and not (
+                        # The lead's to handle, not Kyle's: the agent asked the lead, or the lead has
+                        # already moved on (a ruling, debug or relaunch running on this lane).
+                        any(ln.startswith("Needs lead:") for ln in text.splitlines())
+                        or any(x["status"] == "running" for x in l["steps"])):
                     first = next((ln for ln in text.splitlines() if ln.strip()), "blocked")
                     items.append({"kind": "blocked", "rank": 1, "work": ref, "lane": l["id"], "step": s["id"], "round": s["round"],
                                   "title": f"{l['title']}: {s['id']} is blocked", "detail": first[:140], "open": str(res)})
