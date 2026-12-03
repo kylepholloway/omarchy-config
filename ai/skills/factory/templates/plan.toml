@@ -3,6 +3,8 @@ title = "{{title}}"
 project = "{{project}}"
 asked = """What Kyle asked, in his words."""
 size = "standard"         # small, standard or high: decides which stations run (each lane can set its own)
+# difficulty = "medium"   # easy, medium or hard: decides how big a model each run gets (each lane can set
+                          # its own); unset, it follows the size (small easy, standard medium, high hard)
 max_active = 2            # lanes building or in review at once; the rest queue (raise it only with budget to spare)
 # max_lines = 1500        # the builder's size stop (changed product lines); the flow's when unset
 summary = """

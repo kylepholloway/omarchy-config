@@ -91,6 +91,27 @@ def size_of(value):
     return SIZE_ALIASES.get(str(value or "standard").strip().lower(), "standard")
 
 
+# How hard a lane is decides how big a model each run gets (models.toml [difficulty]); size decides
+# which stations run. Dispatch scores each lane in the plan; unset, it follows the size.
+DIFFICULTIES = ["easy", "medium", "hard"]
+SIZE_DIFFICULTY = {"small": "easy", "standard": "medium", "high": "hard"}
+
+
+def difficulty_of(lane, plan=None):
+    d = str(lane.get("difficulty") or (plan or {}).get("difficulty") or "").strip().lower()
+    return d if d in DIFFICULTIES else SIZE_DIFFICULTY[size_of(lane.get("size", (plan or {}).get("size")))]
+
+
+def run_difficulty(ls, step):
+    """A run's difficulty: the lane's, one level lower for a fix round or a re-review (a small fix
+    range doesn't need the big model). Rulings and debugging never drop below medium."""
+    d = DIFFICULTIES.index(difficulty_of(ls))
+    if step["id"] in ("ruling", "debug"):
+        return DIFFICULTIES[max(d, 1)]
+    again = (step["id"] == "build" and ls.get("round", 0) > 0) or (step.get("review") and run_number(ls, step["id"]) > 0)
+    return DIFFICULTIES[max(d - 1, 0) if again else d]
+
+
 def runs_at(step, size):
     """Does this station run for a lane of this size?"""
     return SIZES.index(size_of(size)) >= SIZES.index(size_of(step.get("min_size", "small")))
@@ -662,13 +683,14 @@ def cmd_render(a):
              f"| **Asked** | {plan.get('asked', '').strip()} |",
              f"| **Size** | {plan.get('size', '')} · {n} lane{'' if n == 1 else 's'}, at most {int(plan.get('max_active') or MAX_ACTIVE)} at once |", "",
              "## What gets built", "", plan.get("summary", "").strip(), "",
-             "## Lanes", "", "| Lane | Repo | Flow | Builds | Reviews | Steps |", "|---|---|---|---|---|---|"]
+             "## Lanes", "", "| Lane | Repo | Flow | Difficulty | Builds | Peer review | Steps |", "|---|---|---|---|---|---|---|"]
     for ln in plan.get("lanes", []):
         fl_name, fl = lane_flow(ln)
         builder = ln.get("builds_with", fl.get("builds_with", "codex"))
         size = size_of(ln.get("size", plan.get("size")))
         steps = " → ".join(s["id"] for s in fl["steps"] if runs_at(s, size)) + f" ({size})"
-        lines.append(f"| {ln['title']} | {ln['repo']} | {fl_name} | {builder.capitalize()} | {OTHER[builder].capitalize()} | {steps} |")
+        lines.append(f"| {ln['title']} | {ln['repo']} | {fl_name} | {difficulty_of({**ln, 'size': size}, plan)} | "
+                     f"{builder.capitalize()} | {OTHER[builder].capitalize()} | {steps} |")
     lines += ["", "## Order", ""]
     for i, stage in enumerate(stages(plan), 1):
         lines.append(f"{i}. " + " · ".join(stage))
@@ -708,6 +730,7 @@ def cmd_approve(a):
                   "model": step_model(s, builder), "min_size": s.get("min_size", "small"),
                   "status": "waiting" if runs_at(s, size) else "skipped", "round": 0} for s in fl["steps"]]
         write_json(d / "state.json", {"lane": ln["id"], "title": ln["title"], "repo": ln["repo"], "size": size,
+                                      "difficulty": difficulty_of({**ln, "size": size}, plan),
                                       "flow": fl_name, "builder": builder,
                                       "after": ln.get("after", []), "round": 0, "steps": steps})
     st.update(status="running", approved=now())
@@ -1422,14 +1445,14 @@ def cmd_launch(a):
     if step.get("role") == PEER_ROLE and model == ls["builder"]:
         die(f"{a.lane}: {step['id']} would run on {model}, the builder's model; the peer review runs on {OTHER[ls['builder']]}")
     step["model"] = model
-    # Which Claude: models.toml's station table (QA and every re-review on Sonnet; first-round
-    # Reviewer, Architect, Security, rulings and builders on Opus).
-    tier = None
-    if model == "claude":
-        table = models()["claude"].get("station", {})
-        again = run_number(ls, step["id"]) > 0 and step["review"]
-        tier = (table.get(step["id"]) or table.get(step.get("role", "")) or
-                (table.get("rereview") if again else None) or table.get("default"))
+    # Which Claude, and how hard Codex thinks: models.toml's [<model>.difficulty.<level>] table for
+    # this run's difficulty (the lane's, a level lower on fix rounds and re-reviews). A station's id
+    # or role wins over `default`.
+    level = run_difficulty(ls, step)
+    table = models()[model].get("difficulty", {}).get(level, {})
+    pick = table.get(step["id"]) or table.get(step.get("role", "")) or table.get("default")
+    tier = pick if model == "claude" else None
+    effort = pick if model == "codex" else None
 
     brief = Path(a.brief).expanduser().resolve()
     if not brief.exists():
@@ -1501,6 +1524,8 @@ def cmd_launch(a):
     argv = list(m["reads" if step["review"] else "writes"])
     if tier:
         argv += ["--model", tier]
+    if effort:
+        argv += ["-c", f"model_reasoning_effort={json.dumps(effort)}"]
     if model == "codex" and common:
         argv += ["--add-dir", str(common)]
     task = f"Read {local_prompt} in full and follow it; it is your whole task."
@@ -1547,8 +1572,9 @@ def cmd_launch(a):
     ls.setdefault("runs", []).append(step["id"])
     write_json(d / "state.json", ls)
     watch_for_lead(w, a.lane, step["id"], terminal, result)
-    log(w, f"{a.lane}: launched {step['id']} round {step['round']} on {model}{f' ({tier})' if tier else ''} ({terminal})")
-    print(f"{name}: {model}{f' {tier}' if tier else ''} in {terminal}; result → {result}")
+    how = tier or (f"effort {effort}" if effort else "")
+    log(w, f"{a.lane}: launched {step['id']} round {step['round']} on {model}{f' ({how})' if how else ''}, {level} ({terminal})")
+    print(f"{name}: {model}{f' {how}' if how else ''} ({level}) in {terminal}; result → {result}")
 
 
 def watch_for_lead(w, lane, step_id, terminal, result):

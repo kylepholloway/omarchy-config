@@ -4,15 +4,28 @@
 [claude]
 writes = ["claude", "--permission-mode", "auto"]
 reads = ["claude", "--permission-mode", "auto"]
-# Which Claude each station runs on (`--model`). QA and every re-review (a stage's second run or
-# later) run on Sonnet; builders, first-round reviews, the Architect, Security and rulings on Opus.
-# A station's id or role wins over `rereview`, which wins over `default`. Why: one Archway stage
-# took Claude to 53% of its weekly budget in two days, mostly Opus re-reading fix ranges.
-[claude.station]
+# Which Claude each run gets, by the run's difficulty: the lane's (Dispatch scores it easy, medium
+# or hard in the plan; unset, it follows the size), one level lower on fix rounds and re-reviews.
+# A station's id or role wins over `default`. Why: one Archway stage took Claude to 53% of its
+# weekly budget in two days, mostly Opus re-reading fix ranges; most lanes don't need Opus.
+[claude.difficulty.easy]
+default = "sonnet"
+[claude.difficulty.medium]
+default = "sonnet"
+security = "opus"
+architect = "opus"
+ruling = "opus"
+[claude.difficulty.hard]
 default = "opus"
 qa = "sonnet"
-rereview = "sonnet"
 
 [codex]
 writes = ["codex", "--sandbox", "workspace-write", "--ask-for-approval", "never"]
 reads = ["codex", "--sandbox", "workspace-write", "--ask-for-approval", "never"]  # it must write its verdict file
+# How hard Codex thinks (model_reasoning_effort), by the same difficulty.
+[codex.difficulty.easy]
+default = "low"
+[codex.difficulty.medium]
+default = "medium"
+[codex.difficulty.hard]
+default = "high"

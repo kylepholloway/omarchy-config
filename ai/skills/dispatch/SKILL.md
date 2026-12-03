@@ -29,6 +29,12 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
      big refactor or risky code). Auth, secrets, migrations, payments, CI and dependency
      changes are at least `standard`. Set `size` per lane when lanes differ; stations above
      a lane's size are skipped. When in doubt, size up.
+   - **Difficulty:** score each lane `easy`, `medium` or `hard` (`difficulty`). It decides the
+     model per run: easy is Sonnet and Codex low effort, medium is Sonnet with Opus for Security
+     and the Architect and Codex medium, hard is Opus for first reviews and Codex high. Fix rounds
+     and re-reviews drop a level. Score by how hard the code is to get right, not how big it is:
+     a byte-identical move is easy at any size; new inference over messy real code is hard.
+     Unset, it follows the size.
    - **Lanes:** split by repo and by kind of work. Pick each lane's `flow` from `flows/` by
      its `used_for`; the flow sets the stations and its `builds_with` the builder model
      (override with `builds_with` on the lane when there's a reason; say it).
