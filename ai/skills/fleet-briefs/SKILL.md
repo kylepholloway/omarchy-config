@@ -29,6 +29,15 @@ front that the lead commits, stages conflicts and fetches; it stops with `Needs 
 anything outside the sandbox. For a dependent lane,
 "build against `contracts/<id>.md` exactly; if it's wrong, stop with `Needs lead:`".
 
+Give the builder judgment up front, and name the only reasons to stop: a gate or size stop, a
+ruling case it can't meet, or an existing test expectation that would have to change. Mechanical
+calls (which baseline a comparison uses, updating a probe's anchors when the code it points at
+moves) are its to make and say in its result; on #699 two builder runs stopped on exactly these.
+
+A sweep ("no other file says X") is a claim to find, not a phrase: give example phrasings and
+ask the builder to grep the variants, across every place agent instructions live (the project
+file lists them). A phrase-only grep missed "You may run on either model".
+
 ## Reviews: short
 
 A reviewer brief names the range, the rulings that bind (by path), and the evidence files
@@ -63,6 +72,10 @@ Every blocking finding from every verdict, numbered, with file and line, verbati
 non-blocking ones to take now. Only the stages that asked for changes (and Security, last)
 review the fix; tell the builder which stages' lenses to stay out of, so their approvals carry. "Fix all blocking findings on this branch, commit once, and
 say what each fix was." If you agree with a builder's pushback, say so here.
+
+Before a finding goes into a fix brief, check it against the project's locked decisions. When
+they conflict, ask Kyle; don't relay it (a QA finding once nearly moved a retired system's
+locked roster).
 
 ## Debug (after two failed fix rounds)
 

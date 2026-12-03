@@ -12,7 +12,7 @@ done = [
   "Each lane's PR open, checks green, reviewed by the other model.",
 ]
 decisions = []            # questions only Kyle can answer, each with a recommendation
-risks = []
+risks = []               # include any retired system whose docs still read as current (agents follow them)
 
 # One [[lanes]] per part of the work. `flow` is a flows/<name>.toml (pick by its used_for); `repo` a key in
 # the project file's [repos]. `after` lists contracts or lanes this one waits for.

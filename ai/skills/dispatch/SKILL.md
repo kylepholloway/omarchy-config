@@ -36,7 +36,9 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
      owner lane. Dependent lanes list it in `after`.
    - **Order:** `after` on each lane. Contracts first, then what depends on them.
    - **Done means:** checkable statements. **Kyle decides:** only real choices, each with your
-     recommendation. **Risks:** what could go wrong and how you'd notice.
+     recommendation. **Risks:** what could go wrong and how you'd notice, and any retired system
+     whose docs still read as current. A change to rules or agent instructions: "Done means"
+     sweeps every path in the project file's `instructions`.
 3. `$F review <work>`: it renders `PLAN.md` and opens it for Kyle as a **Plan** tab in the
    project's Herdr space, with **Approve** and **Request changes**. Both buttons answer this
    session (`factory new` recorded your terminal), so tell Kyle in one line that the plan is

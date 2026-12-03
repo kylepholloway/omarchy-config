@@ -3,6 +3,9 @@ name = "Archway"
 space = "Archway"                     # the Herdr space agents start in
 tracker = { kind = "github", repo = "archway-technologies/archway-brain" }
 rules = "archway-brain/fleet/RULES.md"  # relative to the project folder
+# Everywhere agent instructions live: a rules change sweeps all of them. paperclip/ is retired
+# (November 28, 2026; marked in its RULEBOOK.md), but its files still read like rules.
+instructions = ["archway-brain/fleet/", "archway-brain/paperclip/", "archway-brain/knowledge/AGENT_ORG.md"]
 run = { machine = "vm-ai" }
 ci_check = "CI gate"                  # the required check on every repo (cockpit names its own)
 commit_style = "conventional"         # commitlint: type(scope): subject, 100 characters or fewer

@@ -1433,7 +1433,10 @@ def cmd_launch(a):
         kept.rename(kept.with_name(f"{kept.stem}.try{n}.md"))
 
     spec = {"lens": build_step(fl).get("lens", "")}
-    parts = [f"# Factory task: {ls['title']}, {step['id']} (round {step['round']})", "",
+    # The lane's name only: on a fix round the lane title (often the whole lane's goal) read to
+    # builders as this run's task. The brief below is the task.
+    parts = [f"# Factory task: {step['id']}, round {step['round']}, in lane `{a.lane}` ({ls['title']})", "",
+             "The lane name above is context; your task is the brief below.", "",
              f"You are the **{step['role']}** for lane `{a.lane}` of `{w.parent.name}/{w.name}`, running on {model}.",
              f"Work in `{cwd}`." + (f" Branch `{ls['branch']}`." if ls.get("branch") else ""),
              f"Write your result to `{result}` (first line per the rules below), then stop.", "",
