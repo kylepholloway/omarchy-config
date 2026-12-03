@@ -1287,9 +1287,12 @@ def cmd_ship(a):
     elif sh["status"] == "green":
         if merge_owner(repo, ls) == "lead":
             gh(wt, "pr", "merge", pr, "--squash", "--delete-branch", "--match-head-commit", full)
-            if sh.get("body") != digest:  # after the merge, so the edit can't restart the CI it waits on
+            if sh.get("body") != digest:
+                # The final record as a comment: a body edit, even after the merge, starts a CI run
+                # on some repos, which then fails against the merged base and marks the PR red.
                 (d / "pr-body.md").write_text(body)
-                gh(wt, "pr", "edit", pr, "--body-file", str(d / "pr-body.md"), check=False)
+                gh(wt, "pr", "comment", pr, "--body", "Record at merge:\n\n" + head_record(wt, ls, base, full, sh, check),
+                   check=False)
                 sh["body"] = digest
             sh["status"] = "merged"
             sh["merged"] = now()
