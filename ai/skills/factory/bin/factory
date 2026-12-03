@@ -1496,6 +1496,7 @@ def cmd_launch(a):
         except json.JSONDecodeError:
             die(f"hc run failed: {(r.stderr or r.stdout).strip()}")
 
+    retire_earlier_rounds(steps, step)
     terminal = start(1)
     if terminal and not a.no_wait:
         # A first start sometimes ends at a bare shell (a passphrase prompt cancelled, a sandbox that
@@ -1531,17 +1532,29 @@ def watch_for_lead(w, lane, step_id, terminal, result):
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+def retire_earlier_rounds(steps, step):
+    """Before a station's next round starts, end its earlier rounds' agents: their results stay in
+    the work folder, so an open session adds nothing but clutter (a ten-round lane once meant
+    forty sessions). At most one session per station stays open; factory close ends the rest."""
+    for s in steps:
+        agent = s.get("agent")
+        if s.get("id") != step["id"] or not agent or s.get("status") == "running":
+            continue
+        subprocess.run(["hc", "kill", agent], capture_output=True, timeout=30)
+        subprocess.run(["hc", "rm", agent], capture_output=True, timeout=30)
+
+
 STEP_NAMES = {"build": "Build", "qa": "QA", "review": "Review", "security": "Security", "architect": "Architect",
               "ruling": "Ruling", "debug": "Debug", "data": "Data", "workflow": "Workflow", "design": "Design"}
 
 
 def display_name(w, lane, step):
     """What Herdr's sidebar shows for an agent (the factory.step label): its station, as a person
-    would say it ("Build", "QA 2" for a second round). It already sits under its fleet, so the lane
+    would say it ("Build", "QA r2" for a second round). It already sits under its fleet, so the lane
     is added only when two lanes can run at once."""
     name = STEP_NAMES.get(step["id"], step["id"].replace("-", " ").capitalize())
     if step.get("round"):
-        name += f" {step['round'] + 1}"
+        name += f" r{step['round'] + 1}"
     return f"{name} · {lane}" if max_active(w) > 1 else name
 
 
