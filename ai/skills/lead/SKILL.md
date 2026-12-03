@@ -93,10 +93,10 @@ Agents can't run these; you do, and you refuse to go on when one fails.
 the merge rule, runs the pre-push gate, pushes, posts every verdict once, refreshes the body,
 and reads CI. CI red: a fix round with the failure in the brief, then the reviews that need it,
 then ship. **No checks at all on a pushed head** usually means the PR conflicts with its base:
-GitHub runs no CI on a PR it can't merge. Check `gh pr view <n> --json mergeable`; on
-`CONFLICTING`, `$F update` the lane, then bridge or re-review as above. If it's mergeable and
-still has no checks, check githubstatus.com (an Actions outage drops the events), then
-close and reopen the PR once to trigger CI again. Update the tracker when it merges. Never merge a lane that has a `Needs Kyle:`
+GitHub runs no CI on a PR it can't merge, and `factory ship` says so. Then `$F update` the lane,
+and bridge or re-review as above. If it's mergeable and still has no checks, check
+githubstatus.com (an Actions outage drops the events), then close and reopen the PR once to
+trigger CI again. Update the tracker when it merges. Never merge a lane that has a `Needs Kyle:`
 waiting.
 
 ## Budget

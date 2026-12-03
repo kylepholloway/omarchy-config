@@ -500,6 +500,8 @@ def next_action(st, fl):
             return f"CI red on {pr}: fix round (launch build with the failing check in the brief)"
         if sh.get("status") == "gate":
             return f"gate failed on {pr}: fix round (launch build with the gate output in the brief)"
+        if sh.get("status") == "conflict":
+            return CONFLICT.format(pr=pr)
         if sh.get("ci") == "green":
             return f"launch security (CI green and the body refreshed at {head[:9]} on {pr})"
         return "factory ship: run the pre-push gate, push, refresh the PR body and get CI green before Security"
@@ -508,6 +510,7 @@ def next_action(st, fl):
             "pending": f"wait: CI is running on {pr}; factory ship again next check-in",
             "red": f"CI red on {pr}: fix round (launch build with the failing check in the brief)",
             "gate": f"gate failed on {pr}: fix round (launch build with the gate output in the brief)",
+            "conflict": CONFLICT.format(pr=pr),
             }.get(sh.get("status"), "every station approved: factory ship")
 
 
@@ -535,6 +538,10 @@ def space_id(name):
 # Start-up prompts a fresh agent shows before it reads its first message. Our own worktrees
 # are trusted. Each check reads the visible screen only and picks the option by its label:
 # Claude's trust dialog defaults to "No, exit" in a new folder, so a blind Enter quits it.
+CONFLICT = ("{pr} conflicts with its base, so GitHub runs no CI: factory update <work> <lane>, "
+            "then bridge or re-review, then ship")
+
+
 def gate_key(screen):
     lines = screen.splitlines()
     chosen = next((l for l in lines if l.lstrip().startswith(("❯", "›"))), "")
@@ -546,7 +553,8 @@ def gate_key(screen):
         return "esc"
     # Codex's update notice defaults to "Update now", which runs `brew upgrade` inside the agent's
     # tab instead of starting the agent (seen December 2, 2026). Move to a Skip option, then accept.
-    if "Update available" in screen or "Update now" in screen:   # Codex update notice
+    # Only the menu has both choices; Codex's plain "Update available" banner isn't a gate.
+    if "Update now" in screen and "Skip" in screen:              # Codex update notice
         return "enter" if "Skip" in chosen else "down"
     if "Enter passphrase" in screen:                             # a shell's ssh-agent prompt: cancel it,
         return "ctrl+c"                                          # never answer it
@@ -1095,8 +1103,9 @@ def cmd_ship(a):
     if gate == "ci":
         checks = json.loads(gh(wt, "pr", "checks", pr, "--json", "name,bucket,link", check=False) or "[]")
         mine = [c for c in checks if c["name"] == check]
-        if not mine:
-            sh["status"] = "pending"
+        if not mine:  # no check at all: GitHub runs no CI on a PR that conflicts with its base
+            mergeable = gh(wt, "pr", "view", pr, "--json", "mergeable", "-q", ".mergeable", check=False).strip()
+            sh["status"] = "conflict" if mergeable == "CONFLICTING" else "pending"
         elif mine[0]["bucket"] == "pass":
             sh["status"] = "green"
         elif mine[0]["bucket"] in ("fail", "cancel"):
