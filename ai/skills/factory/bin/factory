@@ -1154,6 +1154,11 @@ def cmd_ship(a):
         shutil.copy2(builder_body, d / "PR_BODY.md")  # it leaves with the worktree when the lane merges
     intro = (d / "PR_BODY.md").read_text().strip() if (d / "PR_BODY.md").exists() else ls.get("title", a.lane)
     footer = f"---\nFactory fleet `{st['project']}/{w.name}`, lane `{a.lane}` ({ls.get('size')}, flow {ls['flow']})."
+    # Projects whose rules want every PR to end "Change record: #<n>": the lane's tracker ticket is
+    # its change record, and the line comes last (Security flagged ship's footer after it).
+    record = change_record(project(st["project"]), f"{st['project']}/{w.name}", a.lane, ls, d)
+    if record:
+        footer += f"\n\nChange record: {record}"
     if not sh.get("pr"):
         found = gh(wt, "pr", "list", "--head", branch, "--state", "open", "--json", "number,url", check=False)
         found = json.loads(found or "[]")
@@ -1647,6 +1652,29 @@ def stop_services(ref, lanes):
         if names:
             subprocess.run(["docker", "rm", "-f", *names], capture_output=True)
             print(f"{lane}: stopped local Supabase ({pid}, {len(names)} containers)")
+
+
+def change_record(p, ref, lane, ls, d):
+    """The lane's tracker ticket as a cross-repo reference (owner/repo#n), found once by the lane
+    and work it names ("Lane `x` of the factory fleet `<ref>`") and kept in the lane's state."""
+    if ls.get("ticket"):
+        return ls["ticket"]
+    tracker = (p.get("tracker") or {}).get("repo")
+    if not tracker:
+        return None
+    r = subprocess.run(["gh", "issue", "list", "-R", tracker, "--state", "all", "--search", f'"{ref}" in:body',
+                        "--json", "number,body", "--limit", "50"], capture_output=True, text=True, timeout=60)
+    try:
+        issues = json.loads(r.stdout or "[]")
+    except json.JSONDecodeError:
+        return None
+    pat = re.compile(rf"\b[Ll]ane `{re.escape(lane)}`")
+    hit = next((i for i in issues if pat.search(i.get("body") or "")), None)
+    if not hit:
+        return None
+    ls["ticket"] = f"{tracker}#{hit['number']}"
+    write_json(d / "state.json", ls)
+    return ls["ticket"]
 
 
 def cmd_close(a):
