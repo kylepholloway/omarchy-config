@@ -1677,9 +1677,21 @@ def cmd_launch(a):
     if not step["review"] and spec.get("lens"):
         parts += ["## Your specialty", "", spec["lens"], ""]
     if step.get("skills"):
+        # Copies inside the worktree: the skills folder is a link out of it, and an agent stopped
+        # on a permission prompt to read one (no lead can answer another agent's prompt).
+        sk_dir = cwd / ".fleet" / "context" / "skills"
+        where = []
+        for k in step["skills"]:
+            src = next((d / k / "SKILL.md" for d in (Path.home() / ".agents" / "skills", Path.home() / ".claude" / "skills")
+                        if (d / k / "SKILL.md").exists()), None)
+            if src and (cwd / ".fleet" / "context").is_dir():
+                sk_dir.mkdir(exist_ok=True)
+                shutil.copy2(src.resolve(), sk_dir / f"{k}.md")
+                where.append(f"`{k}` (`{sk_dir / (k + '.md')}`)")
+            else:
+                where.append(f"`{k}`")
         parts += ["## Skills for this station", "",
-                  "Use these skills (in your skills folder; read each one's SKILL.md before you start): "
-                  + ", ".join(f"`{k}`" for k in step["skills"]) + ".", ""]
+                  "Use these skills; read each one in full before you start: " + ", ".join(where) + ".", ""]
     parts += ["---", "", "# Your brief", "", brief.read_text().strip(), ""]
     prompt = d / "prompts" / f"{tag}.md"
     prompt.write_text("\n".join(parts))
