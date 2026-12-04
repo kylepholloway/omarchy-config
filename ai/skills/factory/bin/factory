@@ -514,6 +514,11 @@ def refresh(w):
                 if kind == "HANDOFF" and sha:
                     st["head"] = sha
                 log(w, f"{lane}: {s['id']} round {s['round']} {outcome}" + (f" at {sha[:9]}" if sha else ""))
+                # Its result is saved in the lane folder; the session adds nothing but clutter (a long
+                # fleet once showed 20-odd finished sessions). Every round starts a fresh agent.
+                if s.get("agent"):
+                    subprocess.run(["hc", "kill", s["agent"]], capture_output=True, timeout=30)
+                    subprocess.run(["hc", "rm", s["agent"]], capture_output=True, timeout=30)
             elif parsed:
                 s["note"] = f"result unreadable: {parsed[1]}"
             elif alive is not None and s.get("agent") and agent_gone(alive, s["agent"]):
