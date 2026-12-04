@@ -1998,11 +1998,29 @@ def watch_ci(w, lane, wt, pr, check):
     mark.parent.mkdir(parents=True, exist_ok=True)
     mark.write_text(now())
     ref = f"{w.parent.name}/{w.name}"
+    tool = Path(__file__).resolve()
     script = (f'for i in $(seq 1 90); do sleep 60; '
-              f'b=$(gh pr checks {pr} -R {slug} --json name,bucket -q \'.[]|select(.name=="{check}")|.bucket\' 2>/dev/null | head -1); '
+              f'b=$({sys.executable} {tool} ci-bucket {slug} {pr} "{check}" 2>/dev/null); '
               f'case "$b" in pass|fail|cancel) hc send {lead} "factory: {lane} CI on #{pr} is $b. Run factory ship {ref} {lane} now."; exit 0;; esac; done')
     subprocess.Popen(["sh", "-c", script], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def ci_bucket(slug, pr, check):
+    """The required check's state on the PR's newest run: pass, fail, cancel or pending. A run
+    cancelled by a newer one still lists its failed gate; only the newest run counts."""
+    r = subprocess.run(["gh", "pr", "checks", str(pr), "-R", slug, "--json", "name,bucket,link"],
+                       capture_output=True, text=True, timeout=60)
+    try:
+        checks = json.loads(r.stdout or "[]")
+    except json.JSONDecodeError:
+        return "pending"
+    run_of = lambda c: int(m.group(1)) if (m := re.search(r"/runs/(\d+)", c.get("link") or "")) else 0
+    newest = max((run_of(c) for c in checks), default=0)
+    if any(c.get("bucket") == "pending" for c in checks if run_of(c) == newest):
+        return "pending"
+    mine = [c for c in checks if c["name"] == check and run_of(c) == newest]
+    return mine[0]["bucket"] if mine else "pending"
 
 
 def cmd_watch(a):
@@ -2467,6 +2485,8 @@ def main():
     s.add_argument("--size"); s.add_argument("--difficulty", choices=DIFFICULTIES)
     s.add_argument("--after", nargs="*"); s.add_argument("--before", nargs="*", help="existing lanes that wait for this one")
     s.add_argument("--reason"); s.set_defaults(f=cmd_add_lane)
+    s = sub.add_parser("ci-bucket", help=argparse.SUPPRESS); s.add_argument("slug"); s.add_argument("pr"); s.add_argument("check")
+    s.set_defaults(f=lambda a: print(ci_bucket(a.slug, a.pr, a.check)))
     s = sub.add_parser("claude-usage", help="Claude's weekly use, percent (from /usage)")
     s.set_defaults(f=lambda a: print(claude_weekly_used(max_age=0)))
     s = sub.add_parser("close"); s.add_argument("work"); s.add_argument("--force", action="store_true")
