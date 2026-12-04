@@ -1255,8 +1255,12 @@ def cmd_ship(a):
             sh.update(pr=found[0]["number"], url=found[0]["url"])
         else:
             title = ls.get("title") or a.lane
-            url = gh(wt, "pr", "create", "--base", base, "--head", branch, "--title", title, "--body", f"{intro}\n\n{footer}")
-            sh.update(pr=int(url.rstrip("/").rsplit("/", 1)[1]), url=url)
+            # Open it with the full body (the record included), so no edit follows at once: on repos
+            # that rerun CI on body edits, that edit cancelled the first run, a wasted run per PR.
+            chk = repo.get("ci_check") or p.get("ci_check") or "CI gate"
+            first = f"{intro}\n\n{head_record(wt, ls, base, full, sh, chk)}\n\n{footer}"
+            url = gh(wt, "pr", "create", "--base", base, "--head", branch, "--title", title, "--body", first)
+            sh.update(pr=int(url.rstrip("/").rsplit("/", 1)[1]), url=url, body=hashlib.sha1(first.encode()).hexdigest())
             log(w, f"{a.lane}: opened {url} into {base}")
     pr = str(sh["pr"])
 
