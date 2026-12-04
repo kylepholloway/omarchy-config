@@ -498,12 +498,16 @@ def claude_weekly_used(max_age=600):
         except json.JSONDecodeError:
             return None
         subprocess.run(["hc", "wait", addr, "--timeout", "40"], capture_output=True, timeout=60)
-    subprocess.run(["hc", "keys", addr, "esc"], capture_output=True, timeout=20)
-    subprocess.run(["hc", "keys", addr, "ctrl+u", "/", "u", "s", "a", "g", "e", "enter"], capture_output=True, timeout=20)
-    time.sleep(4)
-    screen = subprocess.run(["hc", "read", addr, "--lines", "0"], capture_output=True, text=True, timeout=20).stdout
-    subprocess.run(["hc", "keys", addr, "esc"], capture_output=True, timeout=20)
-    m = re.search(r"Current week \(all models\)[^\n]*\n[^\n]*?(\d+)% used", screen)
+    m = None
+    for wait in (4, 8):  # the usage view sometimes renders late; one miss could hide Kyle's 90% stop
+        subprocess.run(["hc", "keys", addr, "esc"], capture_output=True, timeout=20)
+        subprocess.run(["hc", "keys", addr, "ctrl+u", "/", "u", "s", "a", "g", "e", "enter"], capture_output=True, timeout=20)
+        time.sleep(wait)
+        screen = subprocess.run(["hc", "read", addr, "--lines", "0"], capture_output=True, text=True, timeout=20).stdout
+        subprocess.run(["hc", "keys", addr, "esc"], capture_output=True, timeout=20)
+        m = re.search(r"Current week \(all models\)[^\n]*\n[^\n]*?(\d+)% used", screen)
+        if m:
+            break
     if not m:
         return None
     used = int(m.group(1))
