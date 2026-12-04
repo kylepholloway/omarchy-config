@@ -487,7 +487,11 @@ def claude_weekly_used(max_age=600):
     alive = live_terminals() or {}
     addr = next((a for a, t in alive.items() if t.get("name") == probe), None)
     if not addr:
-        r = subprocess.run(["hc", "run", "--bg", "--json", "--outlive-parent", "--name", probe, "--", *LOGIN,
+        # In a project folder Claude already trusts (in the home folder it stops at the trust prompt).
+        folders = [Path(str(load_toml(f).get("folder", {}).get(HOST, ""))).expanduser()
+                   for f in sorted((SKILL / "projects").glob("*.toml"))]
+        cwd = next((str(f) for f in folders if str(f) not in ("", ".") and f.is_dir()), str(Path.home()))
+        r = subprocess.run(["hc", "run", "--bg", "--json", "--outlive-parent", "--name", probe, "--cwd", cwd, "--", *LOGIN,
                             "claude", "--model", "haiku"], capture_output=True, text=True, timeout=60)
         try:
             addr = json.loads(r.stdout).get("address")
