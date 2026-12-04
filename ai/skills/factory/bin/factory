@@ -1357,7 +1357,11 @@ def cmd_ship(a):
     body = f"{intro}\n\n{head_record(wt, ls, base, full, sh, check)}\n\n{footer}"
     digest = hashlib.sha1(body.encode()).hexdigest()
     merging = sh["status"] == "green" and not for_security and merge_owner(repo, ls) == "lead"
-    if sh.get("body") != digest and not merging:
+    # Once Security has the record, the body stays put: every edit reruns CI on some repos (16
+    # minutes each), and #750 lost two runs to edits after Security approved. Later changes go in
+    # comments; Security re-checks only when the code changes.
+    sealed = any(x.get("role") == "security" and x["status"] in ("running", "approved") for x in ls["steps"])
+    if sh.get("body") != digest and not merging and not sealed:
         (d / "pr-body.md").write_text(body)
         gh(wt, "pr", "edit", pr, "--body-file", str(d / "pr-body.md"))
         sh["body"] = digest
