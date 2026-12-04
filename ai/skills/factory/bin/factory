@@ -1350,6 +1350,8 @@ def cmd_ship(a):
         except SystemExit:
             sh.update(status="gate", failed="see the gate log in the lane's gates/ folder")
     sh["ci"] = sh["status"] if sh["status"] in ("green", "red", "pending") else sh.get("ci")
+    if sh["status"] == "pending" and gate == "ci":
+        watch_ci(w, a.lane, wt, pr, check)
 
     # The body, refreshed from the head every time it changes: the builder's text, then the record.
     body = f"{intro}\n\n{head_record(wt, ls, base, full, sh, check)}\n\n{footer}"
@@ -1979,6 +1981,28 @@ def cmd_close(a):
         subprocess.Popen(["sh", "-c", f"sleep 5; hc kill {target}; sleep 2; hc rm {target}"], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         print(f"the lead's session ({target}) ends in a few seconds")
+
+
+def watch_ci(w, lane, wt, pr, check):
+    """Wake the lead when CI settles on this PR, instead of at its next check-in (a green PR once
+    sat 20 minutes). One detached watcher per PR and head."""
+    lead = os.environ.get("HC_TERMINAL_ID")
+    if not lead:
+        return
+    slug = subprocess.run(["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"], cwd=str(wt),
+                          capture_output=True, text=True, timeout=60).stdout.strip()
+    head = git(wt, "rev-parse", "HEAD", check=False)
+    mark = HOME / "ci-watch" / f"{slug.replace('/', '_')}-{pr}-{head[:12]}"
+    if not slug or mark.exists():
+        return
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.write_text(now())
+    ref = f"{w.parent.name}/{w.name}"
+    script = (f'for i in $(seq 1 90); do sleep 60; '
+              f'b=$(gh pr checks {pr} -R {slug} --json name,bucket -q \'.[]|select(.name=="{check}")|.bucket\' 2>/dev/null | head -1); '
+              f'case "$b" in pass|fail|cancel) hc send {lead} "factory: {lane} CI on #{pr} is $b. Run factory ship {ref} {lane} now."; exit 0;; esac; done')
+    subprocess.Popen(["sh", "-c", script], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def cmd_watch(a):
