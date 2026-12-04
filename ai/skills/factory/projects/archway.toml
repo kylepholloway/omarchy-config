@@ -38,6 +38,12 @@ gate = "ci"
 setup = ["pnpm install --frozen-lockfile"]       # next build needs Doppler; the gate below doesn't
 prepush = ["pnpm lint", "pnpm typecheck", "pnpm format:check", "pnpm test:server", "pnpm test:unit"]
 preview = { vercel = "archway-platform", bypass_env = "VERCEL_BYPASS_PLATFORM" }   # factory preview: the PR's Vercel preview
+# Migration lanes test against a throwaway local Supabase on vm-ai (rootless Docker for agent,
+# December 3, 2026; agent is never in the docker group, ADR-0059). The lead runs it, not the builder:
+#   npx supabase start -x vector,logflare,studio,imgproxy,edge-runtime   (images cached, ~5 GB)
+#   npx supabase db reset, apply the new migration, run its checks, then npx supabase stop
+# Always stop it, even on failure (a trap): its ports 54321-54329 listen on all addresses while up.
+# Never put real data or keys in it. factory close also removes it if a lane left it running.
 
 [repos.workflows]
 path = "archway-workflows"
