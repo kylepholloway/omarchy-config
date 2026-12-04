@@ -2124,7 +2124,12 @@ def inbox(works):
                 res = lane_path / f"{Path(f'result-{l['id']}-{s['id']}-r{s['round']}.md').name}"
                 text = res.read_text() if res.exists() else ""
                 ask = next((ln.split(":", 1)[1].strip() for ln in text.splitlines() if ln.startswith("Needs Kyle:")), None)
-                if ask:
+                # Answered already: the lead asked Kyle about this lane after the result, and he replied.
+                answered_after = res.exists() and any(
+                    q.get("lane") == l["id"] and q.get("answer") and str(q.get("asked", "")) >=
+                    dt.datetime.fromtimestamp(res.stat().st_mtime).astimezone().isoformat(timespec="seconds")
+                    for q in (json.loads(qfile.read_text()) if qfile.exists() else []))
+                if ask and not answered_after and not any(x["status"] == "running" for x in l["steps"]):
                     items.append({"kind": "question", "rank": 0, "work": ref, "lane": l["id"], "step": s["id"], "round": s["round"],
                                   "title": ask, "detail": f"{w['title']} · {l['title']} · {s['id']}", "open": str(res)})
                 elif s["status"] == "running" and "stopped without a result" in (s.get("note") or ""):
