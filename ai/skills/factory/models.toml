@@ -1,6 +1,12 @@
 # How the launcher starts each model. The brief's first message is added as the last argument.
 # `writes` is used for builders, `reads` for reviewers.
 
+# Temporary station overrides (role = model). The peer review can't be moved.
+# December 3, 2026: Claude at 75% of its week with 2.6 days left, so Security runs on Codex until
+# Claude's weekly reset (December 6, noon). Remove this table then.
+[fixed]
+security = "codex"
+
 [claude]
 writes = ["claude", "--permission-mode", "auto"]
 reads = ["claude", "--permission-mode", "auto"]

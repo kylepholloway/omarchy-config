@@ -61,10 +61,12 @@ FIXED_MODEL = {"qa": "codex", "security": "claude"}
 
 
 def step_model(s, builder):
-    """The model a flow step runs on for a lane built by `builder`."""
+    """The model a flow step runs on for a lane built by `builder`. models.toml's [fixed] table can
+    override FIXED_MODEL for a while (Claude short on budget); the peer review never moves."""
     if not s.get("review"):
         return builder
-    return FIXED_MODEL.get(s.get("role"), OTHER[builder])
+    fixed = {**FIXED_MODEL, **{k: v for k, v in models().get("fixed", {}).items() if k != PEER_ROLE}}
+    return fixed.get(s.get("role"), OTHER[builder])
 RESULT_LINE = re.compile(r"^(HANDOFF|VERDICT|RULING|FINDINGS):\s*(.*)$")
 # How big a lane is decides which stations run (a station's min_size). From the Archway fleet's tiers.
 SIZES = ["small", "standard", "high"]
@@ -467,6 +469,42 @@ def codex_weekly_left():
         if weekly:
             return max(0, round(100 - weekly[-1]))
     return None
+
+
+CLAUDE_STOP = 90   # Kyle, December 3, 2026: at 90% of Claude's week, stop all Claude use
+
+
+def claude_weekly_used(max_age=600):
+    """Claude's weekly use (all models), in percent, read from /usage in an idle Claude session
+    kept for it (the probe sends no prompt, so it costs no tokens). Cached for ten minutes in
+    ~/.factory/claude-usage.json. None when it can't be read."""
+    cache = HOME / "claude-usage.json"
+    if cache.exists():
+        c = read_json(cache)
+        if time.time() - c.get("at", 0) < max_age:
+            return c.get("used")
+    probe = "claude-usage-probe"
+    alive = live_terminals() or {}
+    addr = next((a for a, t in alive.items() if t.get("name") == probe), None)
+    if not addr:
+        r = subprocess.run(["hc", "run", "--bg", "--json", "--outlive-parent", "--name", probe, "--", *LOGIN,
+                            "claude", "--model", "haiku"], capture_output=True, text=True, timeout=60)
+        try:
+            addr = json.loads(r.stdout).get("address")
+        except json.JSONDecodeError:
+            return None
+        subprocess.run(["hc", "wait", addr, "--timeout", "40"], capture_output=True, timeout=60)
+    subprocess.run(["hc", "keys", addr, "esc"], capture_output=True, timeout=20)
+    subprocess.run(["hc", "keys", addr, "ctrl+u", "/", "u", "s", "a", "g", "e", "enter"], capture_output=True, timeout=20)
+    time.sleep(4)
+    screen = subprocess.run(["hc", "read", addr, "--lines", "0"], capture_output=True, text=True, timeout=20).stdout
+    subprocess.run(["hc", "keys", addr, "esc"], capture_output=True, timeout=20)
+    m = re.search(r"Current week \(all models\)[^\n]*\n[^\n]*?(\d+)% used", screen)
+    if not m:
+        return None
+    used = int(m.group(1))
+    write_json(cache, {"used": used, "at": time.time()})
+    return used
 
 
 def codex_budget(states):
@@ -1553,9 +1591,16 @@ def cmd_launch(a):
                 die(f"{a.lane}: Security runs after CI is green at the head and the PR body is refreshed: "
                     f"factory ship first (--force overrides)")
 
+    if (a.model or step_model(step, ls["builder"])) == "claude":
+        used = claude_weekly_used()
+        if used is not None and used >= CLAUDE_STOP and not a.force:
+            log(w, f"Claude at {used}% of the week: Claude work stopped (Kyle's {CLAUDE_STOP}% stop)")
+            die(f"Claude is at {used}% of its week, past Kyle's {CLAUDE_STOP}% stop: no Claude agents until it resets. "
+                f"Stop your own check-ins and tell Dispatch.")
+
     # The cross-model rule: the peer review never runs on the model that built the lane.
     # Lanes planned before QA and Security had fixed models carry the old choice; use today's.
-    model = a.model or (step_model(step, ls["builder"]) if step.get("role") in FIXED_MODEL else step["model"])
+    model = a.model or step_model(step, ls["builder"])
     if step.get("role") == PEER_ROLE and model == ls["builder"]:
         die(f"{a.lane}: {step['id']} would run on {model}, the builder's model; the peer review runs on {OTHER[ls['builder']]}")
     step["model"] = model
@@ -2378,6 +2423,8 @@ def main():
     s.add_argument("--size"); s.add_argument("--difficulty", choices=DIFFICULTIES)
     s.add_argument("--after", nargs="*"); s.add_argument("--before", nargs="*", help="existing lanes that wait for this one")
     s.add_argument("--reason"); s.set_defaults(f=cmd_add_lane)
+    s = sub.add_parser("claude-usage", help="Claude's weekly use, percent (from /usage)")
+    s.set_defaults(f=lambda a: print(claude_weekly_used(max_age=0)))
     s = sub.add_parser("close"); s.add_argument("work"); s.add_argument("--force", action="store_true")
     s.add_argument("--summary", nargs="+", required=True, help="one line: what merged (PR numbers) and anything left on purpose")
     s.set_defaults(f=cmd_close)
