@@ -88,6 +88,15 @@ Below it:
 - **Past three review rounds on one class of finding, stop patching:** the lead asks the
   debugger, then the architect, for a structural answer, and you may `ESCALATE` for one.
 
+## Block only on this lane
+
+Block on what this lane's brief and "Done means" ask for, a regression against the base, a
+broken contract, or a safety problem. What a later lane will need is non-blocking unless the
+brief or a contract names it: say it as a note, and the lead files it for that lane. A new class
+of edge case the brief never covered is a follow-up issue, not a fix round, unless it's a
+regression or unsafe. (A byte-identical move once went two rounds and a debugger over the next
+lane's API needs.)
+
 ## Review only code no one has reviewed
 
 - **First review:** the change's diff against its base. In a stack, against the pull request
