@@ -12,12 +12,14 @@ reads = ["claude", "--permission-mode", "auto"]
 default = "sonnet"
 [claude.difficulty.medium]
 default = "sonnet"
-security = "opus"
 architect = "opus"
 ruling = "opus"
 [claude.difficulty.hard]
-default = "opus"
-qa = "sonnet"
+default = "sonnet"
+reviewer = "opus"
+architect = "opus"
+ruling = "opus"
+security = "opus"
 
 [codex]
 writes = ["codex", "--sandbox", "workspace-write", "--ask-for-approval", "never"]
