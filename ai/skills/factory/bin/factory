@@ -1358,7 +1358,14 @@ def cmd_ship(a):
                 gh(wt, "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner", check=False), mine[0].get("link")):
             sh["status"] = "pending"   # its run was cancelled by a newer one GitHub hasn't listed yet
         elif mine[0]["bucket"] in ("fail", "cancel"):
-            sh.update(status="red", check=mine[0].get("link"))
+            # Re-check once before believing red: GitHub can list the cancelled run's failed gate
+            # before it marks the run cancelled or lists its replacement (#756, #760).
+            time.sleep(30)
+            slug = gh(wt, "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner", check=False)
+            if ci_bucket(slug, pr, check) == "fail":
+                sh.update(status="red", check=mine[0].get("link"))
+            else:
+                sh["status"] = "pending"
         else:
             sh["status"] = "pending"
     else:
