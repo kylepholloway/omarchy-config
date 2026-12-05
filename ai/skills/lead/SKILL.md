@@ -115,6 +115,12 @@ waiting.
 
 ## Budget
 
+`factory launch` refuses Claude agents past the weekly stop, and while Claude's use runs ahead of
+an even pace to the reset (models.toml [budget]). A pace hold blocks only Claude launches: keep
+doing everything else in that check-in (carry, bridge, commit, ship, CI, and Codex builds, QA and
+Security), and launch the Claude step at the next check-in. A lane once sat an hour idle because
+its lead treated a pace hold as a full stop.
+
 `status --changes` reads Codex's "weekly N% left" from its panes and logs it. At about 5% left,
 ask Kyle in one line (`$F ask`) to reset it, and start no new Codex work until he answers. When
 Claude is the tight one, keep to Sonnet re-reviews and fewer lanes, and say so in the log.
