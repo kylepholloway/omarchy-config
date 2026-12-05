@@ -7,6 +7,15 @@
 [fixed]
 security = "codex"
 
+# Claude's weekly budget (Kyle, December 4, 2026: use all of it over the weekend, spaced out).
+# Launch refuses Claude agents past the stop, and pauses them while use runs ahead of an even pace
+# from pace_from (at pace_at) to the stop at the weekly reset.
+[budget]
+claude_stop = 98
+pace_from = 84
+pace_at = "2026-12-04T16:45:00-07:00"
+reset = "2026-12-06T12:00:00-07:00"
+
 [claude]
 writes = ["claude", "--permission-mode", "auto"]
 reads = ["claude", "--permission-mode", "auto"]

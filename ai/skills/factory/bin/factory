@@ -474,6 +474,21 @@ def codex_weekly_left():
 CLAUDE_STOP = 90   # Kyle, December 3, 2026: at 90% of Claude's week, stop all Claude use
 
 
+def claude_budget():
+    """The stop and the pace from models.toml [budget]: `stop` (percent), and an even pace from
+    `pace_from` (used percent at `pace_at`) to the stop at `reset`. Returns (stop, allowed_now)."""
+    b = models().get("budget", {})
+    stop = int(b.get("claude_stop", CLAUDE_STOP))
+    try:
+        t0 = dt.datetime.fromisoformat(b["pace_at"]).timestamp()
+        t1 = dt.datetime.fromisoformat(b["reset"]).timestamp()
+        u0 = float(b["pace_from"])
+        frac = min(max((time.time() - t0) / (t1 - t0), 0), 1)
+        return stop, u0 + (stop - u0) * frac + 2   # two points of slack before pausing
+    except (KeyError, ValueError, ZeroDivisionError):
+        return stop, stop
+
+
 def claude_weekly_used(max_age=600):
     """Claude's weekly use (all models), in percent, read from /usage in an idle Claude session
     kept for it (the probe sends no prompt, so it costs no tokens). Cached for ten minutes in
@@ -1607,10 +1622,14 @@ def cmd_launch(a):
 
     if (a.model or step_model(step, ls["builder"])) == "claude":
         used = claude_weekly_used()
-        if used is not None and used >= CLAUDE_STOP and not a.force:
-            log(w, f"Claude at {used}% of the week: Claude work stopped (Kyle's {CLAUDE_STOP}% stop)")
-            die(f"Claude is at {used}% of its week, past Kyle's {CLAUDE_STOP}% stop: no Claude agents until it resets. "
+        stop, pace = claude_budget()
+        if used is not None and used >= stop and not a.force:
+            log(w, f"Claude at {used}% of the week: Claude work stopped (Kyle's {stop}% stop)")
+            die(f"Claude is at {used}% of its week, past Kyle's {stop}% stop: no Claude agents until it resets. "
                 f"Stop your own check-ins and tell Dispatch.")
+        if used is not None and used > pace and not a.force:
+            die(f"Claude is at {used}%, ahead of the even pace to the reset ({pace:.1f}% now): wait for the "
+                f"next check-in and launch then; Codex work can go ahead.")
 
     # The cross-model rule: the peer review never runs on the model that built the lane.
     # Lanes planned before QA and Security had fixed models carry the old choice; use today's.
