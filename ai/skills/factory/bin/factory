@@ -1354,6 +1354,9 @@ def cmd_ship(a):
             sh["status"] = "conflict" if mergeable == "CONFLICTING" else "pending"
         elif mine[0]["bucket"] == "pass":
             sh["status"] = "green"
+        elif mine[0]["bucket"] in ("fail", "cancel") and run_cancelled(
+                gh(wt, "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner", check=False), mine[0].get("link")):
+            sh["status"] = "pending"   # its run was cancelled by a newer one GitHub hasn't listed yet
         elif mine[0]["bucket"] in ("fail", "cancel"):
             sh.update(status="red", check=mine[0].get("link"))
         else:
@@ -2029,6 +2032,16 @@ def watch_ci(w, lane, wt, pr, check):
                      stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+def run_cancelled(slug, link):
+    """Was the workflow run behind this check cancelled (superseded by a newer run)?"""
+    m = re.search(r"/runs/(\d+)", link or "")
+    if not m:
+        return False
+    r = subprocess.run(["gh", "run", "view", m.group(1), "-R", slug, "--json", "conclusion", "-q", ".conclusion"],
+                       capture_output=True, text=True, timeout=60)
+    return r.stdout.strip() == "cancelled"
+
+
 def ci_bucket(slug, pr, check):
     """The required check's state on the PR's newest run: pass, fail, cancel or pending. A run
     cancelled by a newer one still lists its failed gate; only the newest run counts."""
@@ -2043,6 +2056,8 @@ def ci_bucket(slug, pr, check):
     if any(c.get("bucket") == "pending" for c in checks if run_of(c) == newest):
         return "pending"
     mine = [c for c in checks if c["name"] == check and run_of(c) == newest]
+    if mine and mine[0]["bucket"] == "fail" and run_cancelled(slug, mine[0].get("link")):
+        return "pending"   # cancelled by a run GitHub hasn't listed yet
     return mine[0]["bucket"] if mine else "pending"
 
 
