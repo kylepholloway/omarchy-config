@@ -38,6 +38,13 @@ A sweep ("no other file says X") is a claim to find, not a phrase: give example 
 ask the builder to grep the variants, across every place agent instructions live (the project
 file lists them). A phrase-only grep missed "You may run on either model".
 
+## Paths in briefs
+
+Point every agent at files inside its worktree: earlier verdicts, rulings and results are in
+`.fleet/context/results/` (the launch copies them), the rules and skills in `.fleet/context/`. A
+path into the work folder or another repo stops the agent on a permission prompt that no lead
+can answer.
+
 ## Reviews: short
 
 A reviewer brief names the range, the rulings that bind (by path), and the evidence files

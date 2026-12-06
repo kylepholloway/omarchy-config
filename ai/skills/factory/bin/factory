@@ -442,6 +442,12 @@ def fill_context(w, ls, p, wt):
     for c in sorted((w / "contracts").glob("*.md")):
         shutil.copy2(c, ctx / f"contract-{c.name}")
         copied.append(f"contract-{c.name}")
+    # Every earlier result of this lane, so a brief can point reviewers at verdicts inside the
+    # worktree: a Reviewer stopped on a permission prompt to read one in the work folder.
+    res_dir = ctx / "results"
+    res_dir.mkdir(exist_ok=True)
+    for r in sorted((w / "lanes" / ls["lane"] / "results").glob("result-*.md")):
+        shutil.copy2(r, res_dir / r.name)
     for r in sorted((w / "lanes" / ls["lane"] / "results").glob("result-*-*.md")):
         if re.search(r"-(ruling|debug)-r\d+\.md$", r.name):
             shutil.copy2(r, ctx / r.name.replace("result-", ""))
