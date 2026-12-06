@@ -931,6 +931,14 @@ def cmd_status(a):
         fl = flow(ls["flow"])
         steps = "  ".join(f"{mark[s['status']]} {s['id']}({s['model']})" for s in ls["steps"])
         shown.append(f"\n  {lane}  {ls['repo']}  round {ls['round']}\n    {steps}\n    next: {next_action(ls, fl)}")
+    # A free slot with a lane ready to start (every lane in its `after` merged) is the lead's move:
+    # say so at every check-in. Unstarted lanes are otherwise hidden, and slots sat empty for hours.
+    merged = {l for l, x in states.items() if (x.get("ship") or {}).get("status") in ("merged", "kyle")}
+    going = [l for l, x in states.items() if active(x)]
+    ready = [l for l, x in states.items() if not started(x) and l not in merged
+             and all(d in merged for d in x.get("after", []) if d in states)]
+    if ready and len(going) < max_active(w):
+        shown.append(f"\n  free slot ({len(going)} of {max_active(w)} active): launch {', '.join(sorted(ready))}")
     if a.changes:
         budget_changed = budget and seen.get("_budget") != budget
         if budget:
