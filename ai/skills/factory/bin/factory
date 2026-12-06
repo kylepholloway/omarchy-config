@@ -490,7 +490,8 @@ def claude_budget():
         t1 = dt.datetime.fromisoformat(b["reset"]).timestamp()
         u0 = float(b["pace_from"])
         frac = min(max((time.time() - t0) / (t1 - t0), 0), 1)
-        return stop, u0 + (stop - u0) * frac + 2   # two points of slack before pausing
+        slack = float(b.get("pace_slack", 5))   # 2 stalled a fresh week at 4% against a 3.6% line
+        return stop, u0 + (stop - u0) * frac + slack
     except (KeyError, ValueError, ZeroDivisionError):
         return stop, stop
 
