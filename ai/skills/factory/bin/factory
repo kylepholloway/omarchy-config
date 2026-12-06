@@ -920,7 +920,11 @@ def cmd_status(a):
     shown = []
     for lane, ls in states.items():
         fp = fingerprint(ls)
-        if a.changes and seen.get(lane) == fp:
+        # Unchanged lanes stay hidden only while they're waiting on something else. A lane whose
+        # next action is the lead's (blocked, ship, carry, launch) shows at every check-in: hidden,
+        # such lanes sat idle for an hour or more, four times in one day.
+        waiting = next_action(ls, flow(ls["flow"])).startswith(("wait:", "queued", "merged", "paused", "kyle"))
+        if a.changes and seen.get(lane) == fp and (waiting or not started(ls)):
             continue
         seen[lane] = fp
         fl = flow(ls["flow"])
