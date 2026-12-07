@@ -1,11 +1,10 @@
 # How the launcher starts each model. The brief's first message is added as the last argument.
 # `writes` is used for builders, `reads` for reviewers.
 
-# Temporary station overrides (role = model). The peer review can't be moved.
-# December 3, 2026: Claude at 75% of its week with 2.6 days left, so Security runs on Codex until
-# Claude's weekly reset (December 6, noon). Remove this table then.
+# Temporary station overrides (role = model). The peer review can't be moved. None now: the
+# December 3 to 6 Codex Security override lapsed at the reset, and Archway's rules put Security on
+# Claude (Opus).
 [fixed]
-security = "codex"
 
 # Claude's weekly budget. Weekdays: stop at 90% (Kyle, December 3, 2026); he may release the rest
 # for a weekend. Launch refuses Claude agents past the stop, and pauses them while use runs ahead
