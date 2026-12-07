@@ -989,7 +989,13 @@ def queue_lanes(w, states):
     going = [l for l, ls in states.items() if active(ls) and l not in asking]
     for lane, ls in states.items():
         q = None
-        if not started(ls) and len(going) >= cap:
+        # An unstarted lane whose `after` lanes haven't merged isn't ready, free slot or not: the board
+        # said "launch build" for the rescore while a lane it measures was still in fix rounds.
+        waits = [x for x in ls.get("after", []) if x in states
+                 and ((states[x].get("ship") or {}).get("status")) not in ("merged", "kyle")]
+        if not started(ls) and waits:
+            q = f"waits for {', '.join(sorted(waits))} to merge"
+        elif not started(ls) and len(going) >= cap:
             q = f"queued: {len(going)} lanes active ({', '.join(going)}), at most {cap}; starts when one merges"
         if ls.get("queued") != q:
             ls["queued"] = q
@@ -1609,6 +1615,10 @@ def cmd_launch(a):
     if any(s["status"] == "running" for s in steps) and not a.force:
         die(f"{a.lane}: a step is still running (factory status); --force to start another")
     if not started(ls) and not a.force:
+        waits = [x for x in ls.get("after", []) if x in lanes(w) and
+                 ((read_json(w / "lanes" / x / "state.json").get("ship") or {}).get("status")) not in ("merged", "kyle")]
+        if waits:
+            die(f"{a.lane}: waits for {', '.join(sorted(waits))} to merge (its `after`); --force overrides")
         qfile = w / "questions.json"
         asking = {q.get("lane") for q in (read_json(qfile) if qfile.exists() else []) if not q.get("answer")}
         going = [l for l in lanes(w) if l != a.lane and l not in asking and active(read_json(w / "lanes" / l / "state.json"))]
