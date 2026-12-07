@@ -2424,6 +2424,12 @@ def cmd_lead(a):
                              input=tar.stdout, capture_output=True, timeout=120)
         if put.returncode:
             die(f"couldn't copy the work folder to {machine}: {put.stderr.decode().strip()}")
+        # The lead reads its work folder and worktrees all day; outside its working directory each
+        # read stopped on a permission prompt only Kyle can answer. Make them part of its workspace.
+        home = subprocess.run(["hc", "exec", "--on", machine, "--", "sh", "-c", "echo $HOME"],
+                              capture_output=True, text=True, timeout=60).stdout.strip()
+        if home:
+            argv += ["--add-dir", f"{home}/.factory"]
         cmd = ["hc", "run", "--on", machine, "--bg", "--json", "--outlive-parent", "--name", hc_name("lead", w.name.split("-", 3)[-1]),
                "--cwd", root, f"--label=factory.lead={ref}",
                # Herdr's sidebar shows factory.step first: the lead reads as its work's title.
