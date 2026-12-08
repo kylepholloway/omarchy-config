@@ -63,6 +63,14 @@ prepush = ["pnpm format:check", "pnpm typecheck", "pnpm build", "node --test scr
            "pnpm test", "pnpm test:fixtures", "node scripts/ci/manifest-versions.mjs origin/main HEAD"]
 context = ["archway-brain/knowledge/engine/STAGE_GATE.md", "archway-brain/knowledge/engine/EXTRACTION.md"]
 
+[repos.gateway]
+path = "archway-gateway"
+base = "staging"                 # merging redeploys the staging gateway on Railway (Engine project)
+merge = "lead"
+gate = "ci"
+# The AI gateway (LiteLLM) that holds the provider keys: a sensitive path, so every lane here is at least standard.
+# The first lane writes its CI, setup and prepush; until then the lead runs the lane's own proof commands.
+
 [repos.brain]
 path = "archway-brain"
 base = "main"                    # docs, rules and knowledge; nothing deploys
