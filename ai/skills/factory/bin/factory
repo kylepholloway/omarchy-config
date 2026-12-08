@@ -2453,7 +2453,10 @@ def cmd_lead(a):
         cmd = ["hc", "run", "--on", machine, "--bg", "--json", "--outlive-parent", "--name", hc_name("lead", w.name.split("-", 3)[-1]),
                "--cwd", root, f"--label=factory.lead={ref}",
                # Herdr's sidebar shows factory.step first: the lead reads as its work's title.
-               f"--label=factory.step={st.get('title') or plan_title(w)}", "--", *LOGIN, *argv, task]
+               f"--label=factory.step={st.get('title') or plan_title(w)}", "--", *LOGIN, *argv,
+               # Claude's --add-dir takes several values: without "--" it swallowed the task, and
+               # leads started with no instructions (December 8, 2026).
+               "--", task]
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
         try:
             lead = json.loads(r.stdout)["address"]
