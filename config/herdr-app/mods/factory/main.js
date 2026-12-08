@@ -49,6 +49,20 @@ function openDoc(path, title, extra = {}) {
   run("tab.new", { name: title, mod: "factory", focus: true, props: { plan: path, tool: TOOL, ...extra } });
 }
 
+// Hand an Inbox item to the dispatcher (Kyle's desk) to triage: it explains, answers or relays it to
+// the lead. With no dispatcher session, it goes straight to the run's lead.
+function sendToDispatch(it, w, note = "") {
+  const lead = w?.lead ? (w.machine && !w.lead.includes("/") ? `${w.machine}/${w.lead}` : w.lead) : null;
+  const to = w?.dispatcher || lead;
+  if (!to) return Promise.resolve({ code: 1, stderr: "no dispatcher or lead session for this run" });
+  const where = [it.work, it.lane && `lane ${it.lane}`, it.step && `step ${it.step}`].filter(Boolean).join(", ");
+  const read = it.open ? ` Result: ${it.open}${it.machine ? ` (on ${it.machine}: hc file read --on ${it.machine} ${it.open})` : ""}.` : "";
+  const text = `Kyle sent you this Inbox item from Herdr to triage (${it.kind}, ${where}): ${it.title}. ${it.detail ?? ""}.${read}`
+    + (note ? ` His note: ${note}` : "")
+    + (w?.dispatcher ? ` Tell him what it means and what you recommend, or relay it to the lead${lead ? ` (${lead})` : ""} if it's theirs to handle.` : " Handle it, and tell Kyle in his Inbox if you need him.");
+  return exec(HC, ["send", to, text], { timeout: 20000 }).catch((e) => ({ code: 1, stderr: String(e) }));
+}
+
 const MARK = { waiting: "·", running: "▶", approved: "✓", changes: "✗", blocked: "!", skipped: "–" };
 
 export default class Factory extends View {
@@ -63,8 +77,16 @@ export default class Factory extends View {
     this.newFlow = InputState.new({ placeholder: "a new kind of work, e.g. mobile" });
     this.load(cx);
     this.loadFlows(cx);
-    // Only while the panel is shown: a hidden panel does no work.
-    cx.timer.every(this.mapRef ? 8000 : 15000, (cx) => { if (this.full || this.shown()) this.load(cx); });
+    // Only while the panel is shown: a hidden panel does no work. Opening it reads at once,
+    // so it never shows what it saw at launch while the Inbox badge counts something newer.
+    this.loadedAt = Date.now();
+    this.wasShown = false;
+    const period = this.mapRef ? 8000 : 15000;
+    cx.timer.every(2000, (cx) => {
+      const on = this.full || this.shown();
+      if (on && (!this.wasShown || Date.now() - this.loadedAt >= period)) this.load(cx);
+      this.wasShown = on;
+    });
   }
 
   shown() {
@@ -75,6 +97,7 @@ export default class Factory extends View {
   }
 
   load(cx) {
+    this.loadedAt = Date.now();
     cx.spawn(async (cx) => {
       try {
         const r = await exec("python3", [TOOL, "board"], { timeout: 60000 });
@@ -105,7 +128,7 @@ export default class Factory extends View {
       .when(Boolean(opts.ghost), (el) => el.opacity(0.7))
       .tooltip(`${s.role}${s.model ? ` on ${s.model === "claude" ? "Claude" : "Codex"}` : ""} · ${s.status ?? "step"}${s.round ? ` · round ${s.round}` : ""}${s.note ? `\n${s.note}` : ""}${s.sha ? `\nat ${s.sha.slice(0, 9)}` : ""}${live ? "\nClick to go to its agent" : done ? "\nClick to read its result" : ""}`)
       .when(Boolean(live || done), (el) => el.cursor_pointer().hover((st) => st.bg(color + "33")))
-      .on_click((_e, cx) => { cx.stop_propagation(); if (live) run("pane.focus", { terminal: s.agent }); else if (done) openDoc(s.result, `${s.id} result`); })
+      .on_click((_e, cx) => { cx.stop_propagation(); if (live) run("pane.focus", { terminal: s.agent }); else if (done) this.doc(s.result, `${s.id} result`); })
       .when(Boolean(s.model), (el) => el.child(div().absolute().top(4).right(4).child(image(`icons/${s.model}.svg`).size(11))))
       .when(s.status === "approved", (el) => el.child(div().absolute().top(3).left(5).text_size(10).font_bold().text_color(color).child("✓")))
       .child(s.status === "running" ? svg("mods/workspace-chrome/spinner.svg").size(16).text_color(color).spin(900)
@@ -146,10 +169,10 @@ export default class Factory extends View {
   work(t, w) {
     const ref = `${w.project}/${w.id}`;
     const open = () => openMap(ref, w.title);
-    const openPlan = () => openDoc(w.plan, "Plan", { work: ref, dispatcher: w.dispatcher });
+    const openPlan = () => this.doc(w.plan, "Plan", { work: ref, dispatcher: w.dispatcher });
     const brand = Object.values(shared("brand.info") ?? {}).find((b) => b.name === w.project_name) ?? {};
     const color = /^#[0-9a-f]{6}$/i.test(brand.color ?? "") ? brand.color : t.accent.slice(0, 7);
-    const steps = w.lanes.filter((l) => !l.planned).flatMap((l) => l.steps).filter((s) => s.status !== "skipped");
+    const steps = w.lanes.filter((l) => !l.planned).flatMap((l) => l.steps).filter((s) => s.status !== "skipped" && s.id !== "ruling" && s.id !== "debug");
     const approved = steps.filter((s) => s.status === "approved").length;
     const running = steps.filter((s) => s.status === "running").length;
     const planning = w.status === "planning";
@@ -189,7 +212,7 @@ export default class Factory extends View {
     const w = (this.data?.works ?? []).find((x) => `${x.project}/${x.id}` === this.mapRef);
     if (!w) return v_flex().size_full().bg(t.background).p(24).text_color(t.dim).child(this.data ? `No run ${this.mapRef}.` : "Reading…");
     const { brand, color } = this.brandOf(t, w);
-    const steps = w.lanes.filter((l) => !l.planned).flatMap((l) => l.steps).filter((s) => s.status !== "skipped");
+    const steps = w.lanes.filter((l) => !l.planned).flatMap((l) => l.steps).filter((s) => s.status !== "skipped" && s.id !== "ruling" && s.id !== "debug");
     const approved = steps.filter((s) => s.status === "approved").length;
     const ref = this.mapRef;
     return v_flex().id("map").size_full().min_h(0).bg(t.background).text_color(t.foreground)
@@ -198,10 +221,10 @@ export default class Factory extends View {
         .child(v_flex().flex_1().min_w(0)
           .child(div().truncate().text_size(15).font_semibold().child(w.title))
           .child(div().truncate().text_size(11.5).text_color(t.dim).child([w.project_name, w.size, `${w.lanes.length} lanes`, steps.length ? `${approved}/${steps.length} stations` : "not started", w.last].filter(Boolean).join(" · "))))
-        .child(this.small(t, "map-plan", "Open plan", () => openDoc(w.plan, "Plan", { work: ref, dispatcher: w.dispatcher }), w.status === "planning")))
+        .child(this.small(t, "map-plan", "Open plan", () => this.doc(w.plan, "Plan", { work: ref, dispatcher: w.dispatcher }), w.status === "planning")))
       .child(renderMap(t, this, w, {
         color, tone: (t2, st) => this.tone(t2, st),
-        openStep: (s) => { if (s.status === "running" && s.agent) run("pane.focus", { terminal: s.agent }); else if (s.result) openDoc(s.result, `${s.id} result`); },
+        openStep: (s) => { if (s.status === "running" && s.agent) run("pane.focus", { terminal: s.agent }); else if (s.result) this.doc(s.result, `${s.id} result`); },
       }));
   }
 
@@ -450,13 +473,17 @@ export default class Factory extends View {
     this.sent = null;
     this.changes = InputState.new({ placeholder: "What should change? (Enter sends it to the dispatcher)" });
     this.changes.on("submit", (_e, cx) => this.answer(cx, "changes"));
+    this.note = InputState.new({ placeholder: "Add a note for the dispatcher (optional)" });
+    this.note.on("submit", (_e, cx) => this.sendResult(cx));
     this.readPlan(cx);
     cx.timer.every(5000, (cx) => this.readPlan(cx)); // the dispatcher re-renders after changes
   }
 
   readPlan(cx) {
     cx.spawn(async (cx) => {
-      const r = await exec("cat", [this.plan], { timeout: 10000 }).catch(() => null);
+      const m = props().machine;
+      const r = await (m ? exec(`${HOME}/.local/bin/hc`, ["file", "read", "--on", m, this.plan], { timeout: 20000 })
+        : exec("cat", [this.plan], { timeout: 10000 })).catch(() => null);
       const raw = r?.code === 0 ? r.stdout : `Couldn't read ${this.plan}.`;
       const text = /PLAN\.md$/.test(this.plan) ? raw : prettyResult(raw);
       if (text !== this.body) { this.body = text; cx.notify(); }
@@ -483,6 +510,18 @@ export default class Factory extends View {
     });
   }
 
+  sendResult(cx) {
+    const { item, run: owner } = props();
+    this.sent = "Sending…";
+    cx.spawn(async (cx) => {
+      const r = await sendToDispatch(item, owner, this.note.value().trim());
+      this.sent = r.code === 0 ? "Sent to dispatch." : `Couldn't send: ${(r.stderr || r.stdout || "").trim().slice(0, 160)}`;
+      if (r.code === 0) this.note.set_value("");
+      cx.notify();
+    });
+    cx.notify();
+  }
+
   renderPlan(t) {
     const isPlan = /PLAN\.md$/.test(this.plan);
     const waiting = isPlan && /\| \*\*Status\*\* \| Waiting for Kyle/.test(this.body ?? "");
@@ -502,7 +541,13 @@ export default class Factory extends View {
           .child(h_flex().h(32).flex_1().min_w(0).px(10).items_center().rounded(7).border(1).border_color(t.border).bg(t.background)
             .child(Input.new(this.changes).flex_1().min_w(0).h_full().text_size(12.5).text_color(t.foreground)))
           .child(button("plan-changes", "Request changes", false, (cx) => this.answer(cx, "changes")))
-          .child(button("plan-approve", "Approve", true, (cx) => this.answer(cx, "approve")))))));
+          .child(button("plan-approve", "Approve", true, (cx) => this.answer(cx, "approve"))))))
+      .when(!isPlan && Boolean(props().item), (el) => el.child(v_flex().flex_none().gap(8).px(20).py(12).border_t(1).border_color(t.border).bg(t.chrome)
+        .when(Boolean(this.sent), (el) => el.child(div().text_size(12).text_color(this.sent?.startsWith("Couldn't") ? t.ansi1 : t.ansi2).child(this.sent)))
+        .child(h_flex().gap(8).items_center()
+          .child(h_flex().h(32).flex_1().min_w(0).px(10).items_center().rounded(7).border(1).border_color(t.border).bg(t.background)
+            .child(Input.new(this.note).flex_1().min_w(0).h_full().text_size(12.5).text_color(t.foreground)))
+          .child(button("result-send", "Send to dispatch", true, (cx) => this.sendResult(cx)))))));
   }
 
   // ---------------------------------------------------------------- the board
@@ -531,6 +576,7 @@ export default class Factory extends View {
 
   inbox(t) {
     const items = this.inboxItems();
+    this.sentItems ??= {};
     if (!items.length) return [this.empty(t, "Nothing waits on you.", "Questions, blocked lanes, plans to approve, production merges and agents that need you show up here.")];
     const look = { agent: ["?", t.blocked ?? t.ansi3], question: ["?", t.blocked ?? t.ansi3], blocked: ["!", t.ansi1], ruling: ["◆", t.ansi3], plan: ["✎", t.accent], merge: ["↑", t.ansi2 ?? t.accent] };
     return items.map((it, i) => {
@@ -539,20 +585,71 @@ export default class Factory extends View {
         if (it.pane) return run("pane.focus", { pane: it.pane });
         if (it.kind === "plan") {
           const w = (this.data?.works ?? []).find((x) => `${x.project}/${x.id}` === it.work);
-          return openDoc(it.open, "Plan", { work: it.work, dispatcher: w?.dispatcher });
+          return this.doc(it.open, "Plan", { work: it.work, dispatcher: w?.dispatcher, machine: it.machine });
         }
         if (it.kind === "ruling") return openMap(it.work, it.title);
         if (it.url) return exec("open", [it.url]).catch(() => {});
-        if (it.open) openDoc(it.open, it.step ? `${it.step} result` : "Result");
+        if (it.open) {
+          const w = (this.data?.works ?? []).find((x) => `${x.project}/${x.id}` === it.work);
+          this.doc(it.open, it.step ? `${it.step} result` : "Result",
+            { machine: it.machine, item: it, run: w && { dispatcher: w.dispatcher, lead: w.lead, machine: w.machine } });
+        }
       };
+      const key = [it.kind, it.work, it.lane ?? "", it.step ?? "", it.title].join("|");
+      const sent = this.sentItems[key];
+      const w = (this.data?.works ?? []).find((x) => `${x.project}/${x.id}` === it.work);
+      const sendable = it.kind !== "agent" && it.kind !== "plan" && Boolean(w?.dispatcher || w?.lead);
+      const clearable = it.kind !== "agent" && Boolean(it.id);
+      const send = h_flex().id(`inbox-send-${i}`).h(24).px(9).gap(5).items_center().rounded(6).text_size(11.5).font_medium()
+        .cursor_pointer().border(1).border_color(t.border).bg(t.chrome).text_color(t.foreground).hover((st) => st.bg(t.hover))
+        .tooltip("Hand it to the dispatcher: it explains it, answers it, or relays it to the lead")
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          this.sentItems[key] = "Sending…";
+          cx.spawn(async (cx) => {
+            const r = await sendToDispatch(it, w);
+            this.sentItems[key] = r.code === 0 ? "Sent to dispatch" : `Couldn't send: ${(r.stderr || r.stdout || "").trim().slice(0, 120)}`;
+            cx.notify();
+          });
+          cx.notify();
+        })
+        .child(svg("mods/factory/icons/inbox.svg").size(12)).child("Send to dispatch");
+      // Clear: Kyle has seen it and nothing needs doing; the factory keeps it out of the Inbox.
+      const clear = h_flex().id(`inbox-clear-${i}`).h(24).px(9).gap(5).items_center().rounded(6).text_size(11.5).font_medium()
+        .cursor_pointer().border(1).border_color(t.border).text_color(t.muted).hover((st) => st.bg(t.hover).text_color(t.foreground))
+        .tooltip("Remove it from the Inbox. The lane itself isn't changed.")
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          this.sentItems[key] = "Clearing…";
+          cx.spawn(async (cx) => {
+            const r = await exec("python3", [TOOL, "dismiss", it.work, it.id], { timeout: 60000 }).catch((e) => ({ code: 1, stderr: String(e) }));
+            if (r.code === 0) {
+              if (this.data?.inbox) this.data.inbox = this.data.inbox.filter((x) => x.id !== it.id);
+              delete this.sentItems[key];
+            } else this.sentItems[key] = `Couldn't clear: ${(r.stderr || r.stdout || "").trim().slice(0, 120)}`;
+            cx.notify();
+          });
+          cx.notify();
+        })
+        .child("Clear");
       return h_flex().id(`inbox-${i}`).gap(10).px(10).py(9).rounded(8).items_start().cursor_pointer()
         .border(1).border_color(color + "55").bg(color + "0d").hover((s) => s.bg(color + "1f"))
         .on_click((_e, cx) => { open(); cx.notify(); })
         .child(h_flex().size(20).flex_none().rounded(10).items_center().justify_center().bg(color + "33").text_color(color).font_bold().text_size(11).child(glyph))
         .child(v_flex().flex_1().min_w(0).gap(2)
           .child(div().text_size(12.5).font_medium().text_color(t.foreground).child(it.title))
-          .child(div().text_size(11).text_color(t.dim).truncate().child(it.detail ?? "")));
+          .child(div().text_size(11).text_color(t.dim).truncate().child(it.detail ?? ""))
+          .when(sendable || clearable, (el) => el.child(h_flex().pt(6).gap(8).items_center()
+            .when(sendable && (!sent || sent.startsWith("Couldn't")), (el) => el.child(send))
+            .when(clearable && sent !== "Clearing…", (el) => el.child(clear))
+            .when(Boolean(sent), (el) => el.child(div().text_size(11).text_color(sent.startsWith("Couldn't") ? t.ansi1 : t.ansi2).child(sent))))));
     });
+  }
+
+  // Open a plan or result, on the machine that holds it: a homelab run's files live there, not here.
+  doc(path, title, extra = {}) {
+    const w = (this.data?.works ?? []).find((x) => x.machine && x.path && path?.startsWith(x.path + "/"));
+    openDoc(path, title, { ...extra, machine: extra.machine ?? w?.machine });
   }
 
   empty(t, line, hint) {

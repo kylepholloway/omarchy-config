@@ -13,6 +13,12 @@ import { h_flex, v_flex } from "gpui-base";
 
 const CW = 196, CH = 84, GX = 64, GY = 30, PAD = 40, HEAD = 26; // world units, times the zoom on screen
 const MIN_Z = 0.35, MAX_Z = 1.6;
+const LBL = 24; // a lane's label line, above its stations
+
+// A ruling or debug step isn't a station of the flow: the lead calls one in when a lane is stuck.
+// It's drawn as a detour below the lane, branching off the step it's about.
+const DETOUR = new Set(["ruling", "debug"]);
+const mainSteps = (l) => l.steps.map((s, j) => ({ s, j })).filter(({ s }) => !DETOUR.has(s.id));
 
 // Where every node goes: contracts in column 0, each lane after what it waits on.
 export function mapLayout(w) {
@@ -28,30 +34,49 @@ export function mapLayout(w) {
     for (const l of lanes) {
       if (placed.has(l.id) || (l.after ?? []).some((d) => byId[d] && !placed.has(d))) continue;
       const s0 = start(l);
-      ends[l.id] = s0 + l.steps.length - 1;
+      ends[l.id] = s0 + mainSteps(l).length - 1;
       placed.add(l.id);
       l._start = s0;
     }
   }
-  const laneRows = lanes.map((l, row) => ({ l, row }));
-  const rows = Math.max(1, lanes.length);
+  // Each lane gets a row; one with detours gets a second row under it for them.
+  let yAt = PAD + HEAD;
+  const laneRows = lanes.map((l) => {
+    const y = yAt;
+    yAt += LBL + (CH + GY) * (l.steps.some((s) => DETOUR.has(s.id)) ? 2 : 1);
+    return { l, y: y + LBL };
+  });
+  const bodyH = Math.max(CH + GY, yAt - PAD - HEAD);
   // Contracts, spread down the first column.
   w.contracts.forEach((c, i) => {
-    const y = PAD + HEAD + (i + 0.5) * ((rows * (CH + GY)) / Math.max(1, w.contracts.length)) - CH / 2;
+    const y = PAD + HEAD + (i + 0.5) * (bodyH / Math.max(1, w.contracts.length)) - CH / 2;
     nodes.push({ kind: "contract", id: `c:${c.id}`, x: PAD, y, c });
   });
-  for (const { l, row } of laneRows) {
+  const lastId = (l) => { const m = mainSteps(l); return `s:${l.id}:${m.length ? m[m.length - 1].j : 0}`; };
+  for (const { l, y } of laneRows) {
+    const main = mainSteps(l);
+    nodes.push({ kind: "lane", id: `l:${l.id}`, x: PAD + l._start * (CW + GX), y: y - LBL, w: Math.max(1, main.length) * (CW + GX) - GX, h: LBL - 6, l });
+    main.forEach(({ s, j }, k) => {
+      nodes.push({ kind: "station", id: `s:${l.id}:${j}`, x: PAD + (l._start + k) * (CW + GX), y, s, l, j });
+      if (k) edges.push({ from: `s:${l.id}:${main[k - 1].j}`, to: `s:${l.id}:${j}`, kind: ["approved", "skipped"].includes(main[k - 1].s.status) ? "lit" : "line" });
+    });
+    // Detours branch off the step that stopped the lane (blocked or sent back), else the last one reached.
+    const stuck = [...main].reverse().find(({ s }) => ["blocked", "changes"].includes(s.status))
+      ?? [...main].reverse().find(({ s }) => s.status !== "waiting" && s.status !== "skipped") ?? main[0];
+    const k0 = stuck ? main.indexOf(stuck) : 0;
     l.steps.forEach((s, j) => {
-      nodes.push({ kind: "station", id: `s:${l.id}:${j}`, x: PAD + (l._start + j) * (CW + GX), y: PAD + HEAD + row * (CH + GY), s, l, j });
-      if (j) edges.push({ from: `s:${l.id}:${j - 1}`, to: `s:${l.id}:${j}`, kind: ["approved", "skipped"].includes(l.steps[j - 1].status) ? "lit" : "line" });
+      if (!DETOUR.has(s.id)) return;
+      const k = l.steps.slice(0, j).filter((x) => DETOUR.has(x.id)).length;
+      nodes.push({ kind: "station", id: `s:${l.id}:${j}`, x: PAD + (l._start + k0 + 1 + k) * (CW + GX), y: y + CH + GY, s, l, j });
+      edges.push({ from: k ? `s:${l.id}:${l.steps.findLastIndex((x, i) => i < j && DETOUR.has(x.id))}` : `s:${l.id}:${stuck?.j ?? 0}`, to: `s:${l.id}:${j}`, kind: "detour" });
     });
     for (const d of l.after ?? []) {
       if (w.contracts.some((c) => c.id === d)) edges.push({ from: `c:${d}`, to: `s:${l.id}:0`, kind: "contract" });
-      else if (byId[d]) edges.push({ from: `s:${d}:${byId[d].steps.length - 1}`, to: `s:${l.id}:0`, kind: "lane" });
+      else if (byId[d]) edges.push({ from: lastId(byId[d]), to: `s:${l.id}:${main[0]?.j ?? 0}`, kind: "lane" });
     }
   }
   const at = Object.fromEntries(nodes.map((n) => [n.id, n]));
-  const width = Math.max(...nodes.map((n) => n.x + CW), 400) + PAD;
+  const width = Math.max(...nodes.map((n) => n.x + (n.w ?? CW)), 400) + PAD;
   const height = Math.max(...nodes.map((n) => n.y + CH), 200) + PAD;
   return { nodes, edges: edges.filter((e) => at[e.from] && at[e.to]), at, width, height, cw: CW, ch: CH };
 }
@@ -83,7 +108,7 @@ function zoomBy(v, factor, origin) {
 
 function edgeLayer(t, v, geo, color) {
   const z = v.zoom;
-  const style = { line: [1.5, null, t.border], lit: [2, null, color], contract: [1.5, [5, 6], t.accent + "aa"], lane: [2, [8, 6], t.ansi3 + "aa"] };
+  const style = { line: [1.5, null, t.border], lit: [2, null, color], contract: [1.5, [5, 6], t.accent + "aa"], lane: [2, [8, 6], t.ansi3 + "aa"], detour: [1.5, [4, 5], (t.blocked ?? t.ansi1) + "cc"] };
   const layers = geo.edges.map((e) => {
     const a = geo.at[e.from], b = geo.at[e.to];
     const ah = a.h ?? geo.ch, bh = b.h ?? geo.ch;
@@ -113,7 +138,7 @@ function dots(t, v) {
 
 function nodeEl(t, v, n, ctx, geo) {
   const z = v.zoom;
-  const box = div().id(n.id).absolute().left(v.pan.x + n.x * z).top(v.pan.y + n.y * z).w(geo.cw * z).h((n.h ?? geo.ch) * z).rounded(10 * z).overflow_hidden();
+  const box = div().id(n.id).absolute().left(v.pan.x + n.x * z).top(v.pan.y + n.y * z).w((n.w ?? geo.cw) * z).h((n.h ?? geo.ch) * z).rounded(10 * z).overflow_hidden();
   if (ctx.node) { const el = ctx.node(n, z, box); if (el) return el; }
   const tx = (size) => size * z;
   if (n.kind === "contract") {
@@ -123,6 +148,19 @@ function nodeEl(t, v, n, ctx, geo) {
         .child(div().text_size(tx(9.5)).text_color(t.dim).font_family("monospace").child("CONTRACT"))
         .child(div().truncate().text_size(tx(13)).font_semibold().text_color(t.foreground).child(c.title))
         .child(div().text_size(tx(10.5)).text_color(c.fixed ? t.ansi2 : t.muted).child(c.fixed ? "✓ fixed" : `owner: ${c.owner ?? "?"} · not written yet`)));
+  }
+  if (n.kind === "lane") {
+    // The lane at a glance: its title, flow and round, then where it stands (the factory's next step).
+    const l = n.l, next = l.next ?? "";
+    const tone = /^merged/.test(next) ? t.ansi2 : /blocked|stuck|changes|stopped|fix-round/.test(next) ? (t.blocked ?? t.ansi1)
+      : /^queued|after approval|^waiting/.test(next) || l.planned ? t.dim : (t.working ?? t.ansi3);
+    return box.rounded(0).overflow_hidden().tooltip(`${l.title}\n${next}`)
+      .child(h_flex().size_full().gap(tx(8)).items_center()
+        .child(div().flex_none().size(tx(7)).rounded(tx(4)).bg(tone))
+        .child(div().flex_shrink_1().min_w(0).truncate().text_size(tx(11.5)).font_semibold().text_color(t.foreground).child(l.title))
+        .child(div().flex_none().text_size(tx(10)).text_color(t.dim).font_family("monospace")
+          .child([l.flow, l.round ? `round ${l.round}` : ""].filter(Boolean).join(" · ")))
+        .child(div().flex_1().min_w(0).truncate().text_size(tx(10.5)).text_color(tone).child(l.planned ? "after approval" : next)));
   }
   const { s, l } = n;
   const color = ctx.tone(t, s.status);
@@ -144,7 +182,7 @@ function nodeEl(t, v, n, ctx, geo) {
     .tooltip(`${l.title} · ${s.role} on ${s.model === "claude" ? "Claude" : "Codex"} · ${s.status}${s.note ? `\n${s.note}` : ""}${live ? "\nClick to go to its agent" : done ? "\nClick to read its result" : ""}`)
     .child(v_flex().gap(tx(4))
       .child(h_flex().gap(tx(6)).items_center()
-        .child(div().flex_1().min_w(0).truncate().text_size(tx(9.5)).text_color(t.dim).font_family("monospace").child(`${l.title}${l.flow ? ` · ${l.flow}` : ""}${s.round ? ` · round ${s.round}` : ""}`.toUpperCase()))
+        .child(div().flex_1().min_w(0).truncate().text_size(tx(9.5)).text_color(t.dim).font_family("monospace").child(`${s.role}${s.round ? ` · round ${s.round}` : ""}`.toUpperCase()))
         .child(image(`icons/${s.model}.svg`).size(tx(12)).flex_none()))
       .child(h_flex().gap(tx(7)).items_center()
         .child(s.status === "running" ? svg("mods/workspace-chrome/spinner.svg").size(tx(15)).text_color(color).spin(900)

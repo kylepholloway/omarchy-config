@@ -65,7 +65,8 @@ const tabFor = (id) => { for (const s of spaces()) { const t = s.tabs.find((t) =
 function cardLabel(a) {
   if (a.pane_name) return a.pane_name;
   const named = tabFor(a.tab);
-  if (named?.named && named.panes === 1 && named.name) return named.name;
+  // A tab named only after its program ("Claude Code", from the "+" menu) says nothing; the title does.
+  if (named?.named && named.panes === 1 && named.name && named.name !== a.program?.name) return named.name;
   const live = clean(a.title);
   const plain = !live || /^[~/]/.test(live) || live.includes("@") || live === a.program?.name || live.toLowerCase() === a.program?.key;
   const tab = /^\d+$/.test(a.tab_name ?? "") ? "" : a.tab_name;
@@ -854,7 +855,7 @@ export default class Spaces extends View {
         task: `Kyle wants a new fleet in the ${s?.name ?? "current"} project (Herdr space "${s?.name ?? ""}"). Use the dispatch skill: find the project file whose space is "${s?.name ?? ""}" (if none fits, say so and offer to write one), ask Kyle what he wants built, plan it with him, and start its lead once he approves.`,
       }))
       .child(div().h(1).mx(4).my(4).bg(t.border))
-      .children(this.agentChoices.map((a) => row(`add-${a.key}`, icon(a), a.name, { name: a.name, argv: a.run })))
+      .children(this.agentChoices.map((a) => row(`add-${a.key}`, icon(a), a.name, { argv: a.run })))
       .child(row("add-terminal", svg("icons/shell.svg").size(14), "Terminal", {}));
   }
 

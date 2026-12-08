@@ -1,0 +1,59 @@
+#!/bin/sh
+# herdr-open-url: open a web link showing in the focused pane, by keyboard (herdr hands back the visible screen).
+# One link found: it opens at once. Several: a numbered list, newest first; pick one, or press
+# Enter to open the newest, or Esc / q to cancel. Bound to prefix+u in ~/.config/herdr/config.toml
+# as a popup, so it works the same in a shell, Claude Code, Codex or any other pane.
+set -eu
+
+pane=$(herdr pane list 2>/dev/null | python3 -c '
+import json, sys
+d = json.load(sys.stdin)["result"]["panes"]
+me = next((p for p in d if p.get("focused")), None)
+print(me["pane_id"] if me else "")
+')
+[ -n "$pane" ] || { echo "no focused pane"; exit 1; }
+
+urls=$(herdr pane read "$pane" --source recent-unwrapped --lines 400 2>/dev/null \
+  | python3 -c '
+import json, re, sys
+raw = sys.stdin.read()
+try:
+    d = json.loads(raw)
+    r = d.get("result", d)
+    text = r.get("text") or "\n".join(r.get("lines", [])) if isinstance(r, dict) else raw
+except Exception:
+    text = raw
+found = re.findall(r"https?://[^\s<>\"\x27`)\]]+", text)
+seen, out = set(), []
+for u in reversed(found):
+    u = u.rstrip(".,;:!?")
+    if u not in seen:
+        seen.add(u); out.append(u)
+print("\n".join(out))
+')
+
+[ -n "$urls" ] || { echo "no links in this pane's recent output"; sleep 1.5; exit 0; }
+count=$(printf '%s\n' "$urls" | wc -l | tr -d ' ')
+if [ "$count" -eq 1 ]; then
+  open "$urls"; exit 0
+fi
+
+printf '\n  links in this pane, newest first\n\n'
+i=0
+printf '%s\n' "$urls" | while IFS= read -r u; do i=$((i+1)); printf '  %2d  %s\n' "$i" "$u"; done
+printf '\n  number, Enter for 1, q to cancel: '
+old=$(stty -g 2>/dev/null || true)
+stty -icanon -echo 2>/dev/null || true
+choice=""
+while :; do
+  c=$(dd bs=1 count=1 2>/dev/null)
+  case "$c" in
+    q|"$(printf '\033')") stty "$old" 2>/dev/null; exit 0 ;;
+    "") choice="${choice:-1}"; break ;;
+    [0-9]) choice="$choice$c"; printf '%s' "$c"
+           if [ "$choice" -ge 1 ] && [ "$((choice * 10))" -gt "$count" ]; then break; fi ;;
+  esac
+done
+stty "$old" 2>/dev/null || true
+url=$(printf '%s\n' "$urls" | sed -n "${choice}p")
+[ -n "$url" ] && open "$url"

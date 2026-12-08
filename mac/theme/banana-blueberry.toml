@@ -1,0 +1,88 @@
+# Banana Blueberry: the one theme file for the whole terminal setup.
+#
+# Edit colors here, then run:  python3 ~/.config/theme/apply.py banana-blueberry
+# That renders this file into: Ghostty (palette), herdr (theme tokens and accent), the Claude
+# Code theme, the devbar mod's palette, a delta diff profile (included from ~/.gitconfig), and
+# the herdr file viewer's renderer settings. To try a new look, copy this file under a new
+# name, edit it, and apply that name.
+#
+# Where each herdr token comes from (herdr 0.9.5 shares several across unrelated things):
+#   accent   -> focus          focused pane frame, active tab fill, popup highlights
+#   overlay0 -> muted          section headers, their controls, and the unfocused pane frame
+#   subtext0 -> text_dim       unselected sidebar rows and secondary text
+#   surface_dim -> divider     sidebar rules, and the text drawn over the accent (active tab number)
+#   active_row_bg -> row_selected
+
+name = "banana-blueberry"
+display_name = "Banana Blueberry"
+
+# ---------------------------------------------------------------------------
+# Terminal palette (Ghostty). These are the stock Banana Blueberry values.
+# ---------------------------------------------------------------------------
+[terminal]
+background = "#191323"
+foreground = "#cccccc"
+cursor = "#e07d13"
+cursor_text = "#ffffff"
+selection_background = "#220525"
+selection_foreground = "#f4f4f4"
+# ANSI 0-15: black, red, green, yellow, blue, magenta, cyan, white, then the bright eight.
+# Slot 8 (bright black, the "dim" color most tools use) is lifted from the stock #495162 to the
+# dim-text grey, so the file viewer's unfocused box matches herdr's unfocused frame.
+# Slot 9 (bright red) is a lavender instead of the stock #fe9ea1: the file viewer marks modified
+# files with it, and a change is not an error. Plain red (slot 1) still carries errors.
+ansi = [
+  "#17141f", "#ff6b7f", "#00bd9c", "#e6c62f", "#22e8df", "#dc396a", "#56b6c2", "#f1f1f1",
+  "#8b90a3", "#b48cf2", "#98c379", "#f9e46b", "#91fff4", "#da70d6", "#bcf3ff", "#ffffff",
+]
+
+# ---------------------------------------------------------------------------
+# UI tokens shared by herdr, the Claude Code theme and the devbar bands.
+# ---------------------------------------------------------------------------
+[ui]
+accent = "#22e8df"           # the one bright color: the prompt box, rate limit fill
+accent_shimmer = "#91fff4"
+frame = "#495162"            # every neutral border: herdr frames and dividers, the bands
+text = "#cccccc"
+text_dim = "#8b90a3"
+text_dim_shimmer = "#b2b7c9"
+subtle = "#495162"           # the quietest lines and empty meters
+divider = "#262034"          # herdr sidebar dividers: tuned to sink into the blurred background
+inverse_text = "#191323"     # text on an accent background; also the darkest surface
+surface = "#231b31"          # message backgrounds
+surface_hover = "#2c233c"    # hovered message, selected sidebar row
+surface_bash = "#251e31"
+surface_memory = "#2b203b"
+selection = "#362343"
+active = "#3d2e55"             # selected sidebar row; the unfocused pane frame
+focus = "#22e8df"              # the focused pane frame, active tab, popup highlights (teal for now)
+row_selected = "#5a4a99"       # selected sidebar rows: lavender deep enough for light text to read
+muted = "#8b90a3"              # one herdr token carries both the section headers and the unfocused pane frame
+brand = "#da70d6"            # Claude's own color (magenta)
+brand_shimmer = "#f0a3ed"
+success = "#98c379"
+warning = "#f9e46b"
+warning_shimmer = "#fff1a6"
+error = "#ff6b7f"
+info = "#56b6c2"
+orange = "#e07d13"
+orange_shimmer = "#f9b86b"
+
+# Diff colors: the Claude Code diff view and the delta profile the file viewer uses.
+[diff]
+added = "#19302c"
+removed = "#381f2e"
+added_dimmed = "#1b2429"
+removed_dimmed = "#291d2a"
+added_word = "#284a3d"
+removed_word = "#5b293b"
+
+# The editor the herdr file viewer hands a file to with `e`. micro is normal-editor style
+# (Ctrl+S save, Ctrl+Q quit); hx (Helix) is modal, vim-like.
+[editor]
+command = "micro"
+
+# The devbar context bar: one color per category, and the color of the row that grows.
+[chart]
+palette = ["#7aa2f7", "#7dcfff", "#bb9af7", "#9ece6a", "#e0af68", "#f7768e", "#73daca", "#ff9e64", "#c0caf5"]
+messages = "#d97757"

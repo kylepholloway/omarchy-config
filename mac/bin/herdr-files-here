@@ -1,0 +1,38 @@
+#!/bin/sh
+# herdr-files-here [split|tab]: open the herdr file viewer at the folder the focused pane is
+# really working in. For a Claude Code pane that is Claude's own folder, which the devbar mod
+# publishes to ~/.cache/claude-cwd/<pane id> (herdr itself only knows where the shell started).
+# Any other pane falls back to the folder herdr reports. A Files pane already open in the tab is
+# replaced. Bound to prefix+f (split) and prefix+shift+f (tab) in ~/.config/herdr/config.toml.
+set -eu
+placement="${1:-split}"
+
+panes=$(herdr pane list 2>/dev/null) || { echo "herdr-files-here: herdr is not running" >&2; exit 1; }
+set -- $(printf '%s' "$panes" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)["result"]["panes"]
+me = next((p for p in d if p.get("focused")), None)
+if not me:
+    sys.exit(1)
+files = [p["pane_id"] for p in d if p.get("tab_id") == me.get("tab_id") and p.get("label") == "Files"]
+print(me["pane_id"], me.get("cwd") or "", " ".join(files))
+')
+pane="$1"; pane_cwd="$2"; shift 2; files_panes="$*"
+
+dir="$pane_cwd"
+hint="$HOME/.cache/claude-cwd/$(printf '%s' "$pane" | tr -c 'A-Za-z0-9_.-' '_')"
+if [ -r "$hint" ]; then
+  claude_cwd=$(head -n 1 "$hint")
+  [ -d "$claude_cwd" ] && dir="$claude_cwd"
+fi
+[ -d "$dir" ] || dir="$HOME"
+root=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$dir")
+
+for p in $files_panes; do herdr pane close "$p" >/dev/null 2>&1 || true; done
+
+if [ "$placement" = "tab" ]; then
+  exec herdr plugin pane open --plugin herdr-file-viewer --entrypoint file-viewer \
+    --placement tab --focus --env "HERDR_FILE_VIEWER_ROOT=$root" >/dev/null
+fi
+exec herdr plugin pane open --plugin herdr-file-viewer --entrypoint file-viewer \
+  --placement split --direction right --focus --env "HERDR_FILE_VIEWER_ROOT=$root" >/dev/null
