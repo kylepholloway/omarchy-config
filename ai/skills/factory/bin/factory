@@ -2440,6 +2440,16 @@ def cmd_lead(a):
                               capture_output=True, text=True, timeout=60).stdout.strip()
         if home:
             argv += ["--add-dir", f"{home}/.factory"]
+            # A new --add-dir asks "trust this directory?" before the lead can start, and only Kyle
+            # can answer it (two leads sat on it, December 8, 2026). Kyle approved trusting the
+            # factory's own folder for good: record it in that machine's Claude config first.
+            trust = ("import json,os,sys;p=os.path.expanduser('~/.claude.json');"
+                     "d=json.load(open(p)) if os.path.exists(p) else {};"
+                     "e=d.setdefault('projects',{}).setdefault(sys.argv[1],{});"
+                     "e.get('hasTrustDialogAccepted') or (e.__setitem__('hasTrustDialogAccepted',True),"
+                     "json.dump(d,open(p+'.factory-tmp','w'),indent=2),os.replace(p+'.factory-tmp',p))")
+            subprocess.run(["hc", "exec", "--on", machine, "--", "python3", "-c", trust, f"{home}/.factory"],
+                           capture_output=True, text=True, timeout=60)
         cmd = ["hc", "run", "--on", machine, "--bg", "--json", "--outlive-parent", "--name", hc_name("lead", w.name.split("-", 3)[-1]),
                "--cwd", root, f"--label=factory.lead={ref}",
                # Herdr's sidebar shows factory.step first: the lead reads as its work's title.
