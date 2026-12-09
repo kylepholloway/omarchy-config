@@ -577,8 +577,8 @@ export default class Factory extends View {
   inbox(t) {
     const items = this.inboxItems();
     this.sentItems ??= {};
-    if (!items.length) return [this.empty(t, "Nothing waits on you.", "Questions, blocked lanes, plans to approve, production merges and agents that need you show up here.")];
-    const look = { agent: ["?", t.blocked ?? t.ansi3], question: ["?", t.blocked ?? t.ansi3], blocked: ["!", t.ansi1], ruling: ["◆", t.ansi3], plan: ["✎", t.accent], merge: ["↑", t.ansi2 ?? t.accent] };
+    if (!items.length) return [this.empty(t, "Nothing waits on you.", "Questions, blocked lanes, plans to approve, production merges, closed fleets and agents that need you show up here.")];
+    const look = { agent: ["?", t.blocked ?? t.ansi3], question: ["?", t.blocked ?? t.ansi3], blocked: ["!", t.ansi1], ruling: ["◆", t.ansi3], plan: ["✎", t.accent], merge: ["↑", t.ansi2 ?? t.accent], closed: ["✓", t.ansi2 ?? t.accent] };
     return items.map((it, i) => {
       const [glyph, color] = look[it.kind] ?? ["·", t.dim];
       const open = () => {

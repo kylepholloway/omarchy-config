@@ -69,7 +69,9 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
 - **A fleet ends** with its lead's "done" line here, then `factory close` (the lead runs it): its
   agents and its own session end, and the work shows `closed`. Its folder (results, `log.md`,
   `lessons.md`) stays on the machine that ran it; read it with `hc exec --on <machine>`. A lead
-  still open on a done work missed the close: tell it to run `factory close <work>`.
+  still open on a done work missed the close: tell it to run `factory close <work>`. If the
+  "done" line couldn't reach you (your terminal was gone), the close shows in the Inbox as
+  "Closed: <title>": handle it the same way, then clear it with `$F dismiss <work> <id>`.
 - **Lessons:** when a fleet finishes (or a lead flags one), read its `lessons.md` and bring Kyle
   the ones that name a role, skill or flow to change, with the change you'd make. On his OK, edit
   it in omarchy-config `ai/` and commit; that's how the library improves.

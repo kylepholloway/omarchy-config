@@ -2028,16 +2028,24 @@ def cmd_close(a):
 
     # 7. Send it forward, mark it closed, and end the lead last.
     log(w, f"done: {summary}")
-    st.update(status="closed", closed=now(), summary=summary)
-    write_json(w / "state.json", st)
     log(w, "closed: agents ended, worktrees and branches removed, tickets closed")
+    # The note reaches the dispatcher across machines while its terminal lives, but that terminal
+    # is gone after a Mac restart or a closed tab (hc send then fails). Then the close waits in
+    # Kyle's Inbox, which the Mac's board pulls from this machine.
+    reached = False
     dispatcher = st.get("dispatcher")
     if dispatcher and dispatcher != me:
         there = st.get("dispatcher_host")
         to = f"{there}/{dispatcher}" if there and there != HOST and "/" not in dispatcher else dispatcher
-        subprocess.run(["hc", "send", to, f"factory: {ref} closed. {summary} Lessons: {lessons} (on {HOST})."],
-                       capture_output=True, text=True, timeout=120)
-    print(f"{ref} closed; results, log.md and lessons.md stay in {w}")
+        r = subprocess.run(["hc", "send", to, f"factory: {ref} closed. {summary} Lessons: {lessons} (on {HOST})."],
+                           capture_output=True, text=True, timeout=120)
+        reached = r.returncode == 0
+    st.update(status="closed", closed=now(), summary=summary, reported=reached)
+    write_json(w / "state.json", st)
+    if not reached:
+        log(w, "the dispatcher couldn't be reached; the close is in Kyle's Inbox")
+    print(f"{ref} closed; results, log.md and lessons.md stay in {w}"
+          + ("" if reached else "; the dispatcher couldn't be reached, so the close waits in Kyle's Inbox"))
     target = lead or me
     if target:
         subprocess.Popen(["sh", "-c", f"sleep 5; hc kill {target}; sleep 2; hc rm {target}"], stdin=subprocess.DEVNULL,
@@ -2269,6 +2277,7 @@ def cmd_board(a):
                       "path": str(w), "plan": str(w / "PLAN.md"), "last": last, "lanes": out,
                       "sent": bool(st.get("sent")) or "plan sent to Kyle for review" in logtext,
                       "dispatcher": st.get("dispatcher"), "lead": st.get("lead") or st.get("dispatcher"), "planned": planned, "size": plan.get("size", ""),
+                      "summary": st.get("summary"), "unreported": st.get("reported") is False,
                       "contracts": [{"id": c["id"], "title": c.get("title", c["id"]), "owner": c.get("owner"),
                                      "fixed": (w / "contracts" / f"{c['id']}.md").exists()} for c in plan.get("contracts", [])]})
     items = inbox(works)
@@ -2294,6 +2303,9 @@ def inbox(works):
         if w["status"] == "planning" and w.get("sent") and Path(w["plan"]).exists():
             items.append({"kind": "plan", "rank": 3, "work": ref, "title": f"Plan to approve: {w['title']}",
                           "detail": f"{w['project']} · {w['size']} · {w['planned']} lane{'' if w['planned'] == 1 else 's'}", "open": w["plan"]})
+        if w["status"] == "closed" and w.get("unreported"):
+            items.append({"kind": "closed", "rank": 4, "work": ref, "title": f"Closed: {w['title']}",
+                          "detail": w.get("summary") or "", "open": str(Path(w["path"]) / "lessons.md")})
         qfile = Path(w["path"]) / "questions.json"
         for q in (json.loads(qfile.read_text()) if qfile.exists() else []):
             if not q.get("answer"):
