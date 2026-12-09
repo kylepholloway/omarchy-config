@@ -75,3 +75,25 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
   it in omarchy-config `ai/` and commit; that's how the library improves.
 - **Changes of plan** (re-scope, stop a lane, add one): tell the lead; it changes its state.
   Never start or stop agents yourself.
+
+## After the Mac restarts
+
+Leads on the homelab are hc children of this session's terminal, by address. hc keeps that
+terminal: after a reboot it comes back as a shell at the same address, with the same tab. Resume
+this session **in that tab** (`claude --resume <id>`), not in a new one, and don't close the old
+tab. A new tab gets a new address. The leads then point at a dead parent, drop out of the nested
+view, and their notes to you go nowhere. hc can't change a parent after a terminal starts.
+
+If it already happened, re-parent each lead (December 9, 2026 fix), one lead at a time and only
+when `hc ls` on the run machine shows it has no live children:
+
+1. Note its labels and Claude session id (newest `~/.claude/projects/<cwd>/*.jsonl` there whose
+   first prompt is "You are the lead of factory fleet <work>").
+2. `hc kill` and `hc rm` it. From this terminal, `HC_TERMINAL_ID=<this terminal> hc run --on
+   <machine> --bg --outlive-parent --name <same name> --cwd <same> --label=... -- sh -lc 'exec
+   "$@"' sh claude --resume <id> --permission-mode auto --add-dir <home>/.factory`. `--parent`
+   doesn't work here: the run machine can't resolve this Mac's terminals.
+3. Set `lead` (`<machine>/tN` here, bare `tN` there) and `dispatcher` in both copies of the
+   fleet's `state.json`, and check `$F board`.
+4. Tell the lead its new address and to confirm its check-in with CronList, then watch one
+   check-in.
