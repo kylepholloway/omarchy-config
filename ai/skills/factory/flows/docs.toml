@@ -18,3 +18,13 @@ id = "review"
 role = "reviewer"
 review = true
 skills = ["engineering-standards"]
+
+# Docs that change what agents do (RULES.md, AGENTS.md, CLAUDE.md, skills, agent definitions) are
+# instructions, not prose: size those lanes standard so Security checks them (December 9, 2026,
+# record-gateway lesson: it changed three AGENTS.md files with only build and review).
+[[steps]]
+id = "security"
+role = "security"
+review = true
+min_size = "standard"
+skills = ["security-practice"]
