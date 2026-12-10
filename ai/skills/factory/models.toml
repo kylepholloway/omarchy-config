@@ -14,7 +14,7 @@ claude_stop = 90
 pace_from = 0
 pace_at = "2026-12-06T12:07:00-07:00"
 reset = "2026-12-13T12:00:00-07:00"
-pace_slack = 10                 # points ahead of the even line before launches pause (front-load extraction)
+pace_slack = 100                # Kyle, December 9, 2026: competitor pressure, front-load the week; only the 90% stop holds
 
 [claude]
 writes = ["claude", "--permission-mode", "auto"]
