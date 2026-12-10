@@ -35,6 +35,7 @@ reviewer = "opus"
 architect = "opus"
 ruling = "opus"
 security = "opus"
+qa = "opus"   # QA is Codex; this applies only when Codex refuses a lane (filter) and QA falls back to Claude
 
 [codex]
 writes = ["codex", "--sandbox", "workspace-write", "--ask-for-approval", "never"]
