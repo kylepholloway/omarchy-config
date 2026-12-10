@@ -13,7 +13,7 @@
 claude_stop = 90
 pace_from = 0
 pace_at = "2026-12-10T08:00:00-07:00"
-reset = "2026-12-17T08:00:00-07:00"   # Kyle moved to 20x on Thursday, December 10, 2026, which restarted the week (estimate; check /usage)
+reset = "2026-12-13T12:00:00-07:00"   # the 20x upgrade (December 10, 2026) kept the Sunday-noon week; /usage showed 3d3h left
 pace_slack = 100                # Kyle, December 9, 2026: competitor pressure, front-load the week; only the 90% stop holds
 
 [claude]
