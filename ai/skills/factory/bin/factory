@@ -1702,7 +1702,9 @@ def cmd_launch(a):
     if not brief.exists():
         die(f"no brief at {brief}")
     tag = f"{step['id']}-r{step['round']}"
-    shutil.copy2(brief, d / "briefs" / f"{tag}.md")
+    kept = d / "briefs" / f"{tag}.md"
+    if Path(brief).resolve() != kept.resolve():  # a brief already written there crashed launch (SameFileError)
+        shutil.copy2(brief, kept)
     p = project(st["project"])
     cwd = Path(a.cwd or ls.get("worktree") or p["root"]).expanduser()
     inbox = cwd / ".factory"
