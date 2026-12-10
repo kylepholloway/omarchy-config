@@ -1263,6 +1263,9 @@ def head_record(wt, ls, base, head, sh, check):
             revs.append(f"{s['id']} ({s['model']}) at `{(s.get('sha') or '?')[:9]}`{how}")
     if revs:
         lines += ["- Approvals: " + "; ".join(revs)]
+    for s in ls["steps"]:
+        if s.get("same_model"):
+            lines += [f"- {s['id']} ran on the builder's model ({s['model']}) by Kyle's exception: {s['same_model']}"]
     return "\n".join(lines)
 
 
@@ -1675,7 +1678,15 @@ def cmd_launch(a):
     # Lanes planned before QA and Security had fixed models carry the old choice; use today's.
     model = a.model or step_model(step, ls["builder"])
     if step.get("role") == PEER_ROLE and model == ls["builder"]:
-        die(f"{a.lane}: {step['id']} would run on {model}, the builder's model; the peer review runs on {OTHER[ls['builder']]}")
+        if not a.same_model:
+            die(f"{a.lane}: {step['id']} would run on {model}, the builder's model; the peer review runs on "
+                f"{OTHER[ls['builder']]}. Only Kyle can waive this, for one run: --same-model \"<his reason>\"")
+        # Kyle's one-run exception (e.g. the other model's content filter refuses the lane). Recorded on
+        # the step, in the log and in the PR body; it does not carry to the next round.
+        step["same_model"] = a.same_model
+        log(w, f"{a.lane}: {step['id']} runs on {model}, the builder's model, by Kyle's exception: {a.same_model}")
+    else:
+        step.pop("same_model", None)
     step["model"] = model
     # A build run on the other model (--model, e.g. Codex at its limit) makes that model the lane's
     # builder, so the cross-model rule picks the peer review's model from who really built it.
@@ -2569,7 +2580,9 @@ def main():
     s = sub.add_parser("worktree"); s.add_argument("work"); s.add_argument("lane"); s.set_defaults(f=cmd_worktree)
     s = sub.add_parser("launch"); s.add_argument("work"); s.add_argument("lane"); s.add_argument("--brief", required=True)
     s.add_argument("--step"); s.add_argument("--cwd"); s.add_argument("--model", choices=list(OTHER))
-    s.add_argument("--force", action="store_true"); s.add_argument("--no-wait", action="store_true"); s.set_defaults(f=cmd_launch)
+    s.add_argument("--force", action="store_true"); s.add_argument("--no-wait", action="store_true")
+    s.add_argument("--same-model", metavar="REASON", help="Kyle-approved only: run the peer review on the builder's model, this run")
+    s.set_defaults(f=cmd_launch)
     s = sub.add_parser("board"); s.add_argument("--local", action="store_true"); s.set_defaults(f=cmd_board)
     s = sub.add_parser("review"); s.add_argument("work"); s.set_defaults(f=cmd_review)
     s = sub.add_parser("flows"); s.set_defaults(f=cmd_flows)
