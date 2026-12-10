@@ -1676,6 +1676,10 @@ def cmd_launch(a):
     if step.get("role") == PEER_ROLE and model == ls["builder"]:
         die(f"{a.lane}: {step['id']} would run on {model}, the builder's model; the peer review runs on {OTHER[ls['builder']]}")
     step["model"] = model
+    # A build run on the other model (--model, e.g. Codex at its limit) makes that model the lane's
+    # builder, so the cross-model rule picks the peer review's model from who really built it.
+    if step.get("role") == "builder" and model != ls["builder"]:
+        ls["builder"] = model
     # Which Claude, and how hard Codex thinks: models.toml's [<model>.difficulty.<level>] table for
     # this run's difficulty (the lane's, a level lower on fix rounds and re-reviews). A station's id
     # or role wins over `default`.
