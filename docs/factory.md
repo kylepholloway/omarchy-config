@@ -26,8 +26,10 @@ work, and that decides the flow. Not the org chart, the heartbeats or the cost.
 4. After approval it becomes the lead (or starts one), makes worktrees and starts the
    builders and reviewers as Herdr agents. Watch them in the sidebar cards and the
    **Factory** panel; it checks in every 30 minutes and speaks only when something changed.
-5. Anything that needs you lands in the **Factory** panel's **Inbox**, raises a notification,
-   and counts on the **Factory** button in the top bar.
+5. Leads' questions, blocked lanes and stuck lanes go to Dispatch's session, not to you.
+   Your **Inbox** gets plans to approve and what Dispatch escalates to you, with its
+   recommendation (`factory escalate`). Each one raises a notification and counts on the
+   **Factory** button in the top bar.
 6. When a lane is done, the lead opens its pull request and merges it into staging; production merges stay yours.
 
 ## The shape
@@ -94,7 +96,7 @@ merge = "kyle"        # so the approved, green PR waits for Kyle
 it checks the merge rule, pushes, opens the PR into the repo's base with the builder's
 description, posts every verdict on it, and reads CI's required check. Green and
 `merge = "lead"`: it squash-merges (`--match-head-commit`), cleans up the worktree and logs it.
-Green and `merge = "kyle"`: the PR waits in Kyle's Inbox as "ready to merge (production)". Red:
+Green and `merge = "kyle"`: the PR goes to Dispatch as "ready to merge (production)", and Dispatch escalates it to Kyle's Inbox. Red:
 a fix round. Promotions (staging into main) and release PRs are always Kyle's.
 
 ## Flows: one per kind of work, and how work is routed
@@ -292,9 +294,9 @@ piece of work. Nothing it uses is moved or changed until then.
 | Projects: Archway (GitHub), Rockefeller (Jira; project key to set), Holloway Network, Nessi, SoCo, Personal (this repo) | `ai/skills/factory/projects/` | Folders for this Mac; Omarchy and homelab (`ai`) lines get added when those machines have the repos |
 | The `factory` tool: new, render, approve, ls, status, worktree, launch, log | `ai/skills/factory/bin/factory` | Smoke-tested end to end (below) |
 | The skill a dispatcher or lead follows | `ai/skills/factory/SKILL.md` | Written |
-| Two top-bar panels, **Inbox** (what waits on Kyle, with the count and notifications) and **Factory** (the orchestrations; earlier a tabbed panel). Agents and fleets live in the sidebar. **Inbox:** questions (`Needs Kyle:`), blocked lanes, rulings, plans to approve, any agent that needs you. **Runs:** every piece of work, its lanes and steps; **Open plan** opens it rendered, a finished step opens its result rendered, a running one goes to its agent | `config/herdr-app/mods/factory`, the **Factory** button in the top bar | Built (`factory board` feeds it) |
+| Two top-bar panels, **Inbox** (what waits on Kyle, with the count and notifications) and **Factory** (the orchestrations; earlier a tabbed panel). Agents and fleets live in the sidebar. **Inbox:** plans to approve, items Dispatch escalated (with its recommendation), any agent that needs you. **Runs:** every piece of work, its lanes and steps; **Open plan** opens it rendered, a finished step opens its result rendered, a running one goes to its agent | `config/herdr-app/mods/factory`, the **Factory** button in the top bar | Built (`factory board` feeds it) |
 | Plan view: PLAN.md rendered with Approve and Request changes, which answer the dispatcher's session | `factory review <work>` opens it as a tab | Built |
-| Inbox counter on the Factory button; a notification per new inbox item (desktop notifications on macOS too); **New piece of work** in each project's + menu | `my-tabs`, `my-toast`, `my-spaces` | Built |
+| Inbox counter on the Factory button; a notification per new item for Kyle (desktop notifications on macOS too), and every item for Dispatch sent to its session; **New piece of work** in each project's + menu | `my-tabs`, `my-toast`, `my-spaces` | Built |
 | **Flows** (the orchestrations): the panel's Flows tab lists them; click one for its **canvas**, where each station is an agent from `ai/agents` with its skills from `ai/skills` (Skillshare). Its header holds **Used for** (what the dispatcher routes by) and the build station holds the builder model and lens. Click a station to change its agent, toggle its skills, move or remove it; **+ Add station** picks a new agent; Save writes `flows/<name>.toml`. (Specialists and `roster.toml` were folded into flows on November 30, 2026: a flow is one kind of work, complete.) | `mods/factory`, `factory flows`, `flow-save` | Built |
 | **Runs**: click a run for its live canvas: the flows the dispatcher chose, one lane each, contracts first, curved connectors, the live station lit with its agent's logo; its plan from the header. Drawing approach from Agenttrail (sodiumsun/agenttrail, MIT) | `mods/factory/map.js` | Built |
 | Skills per station reach the agent: the launcher lists them in its prompt | `factory launch` | Built |
@@ -304,7 +306,7 @@ piece of work. Nothing it uses is moved or changed until then.
 | House skills: **house-style** (American English, plain words, dates) on every builder and docs station; **fleet-briefs** (how a lead writes each kind of brief) | `ai/skills/` | Built |
 | Universal engineering skills on the stations that need them: **engineering-standards** (builders, reviewers, architect, design and data review), **testing-discipline** (builders, QA, workflow review), **security-practice** (security, data review) | `ai/skills/`, `flows/` | Built |
 | **Ship and merge** (November 30, 2026): `factory ship` pushes, opens the PR with every verdict, waits for CI, and merges into staging (or any base marked `merge = "lead"`); production bases wait for Kyle as an Inbox item. Kyle sees only questions, Always-Kyle decisions and production merges | `factory ship`, `projects/*.toml` (`base`, `merge`, `gate`, `ci_check`) | Built |
-| **Dispatch and lead.** Dispatch is Kyle's desk on the laptop (plans, Plan view, approval, then `factory lead` starts the lead; triage: status, Inbox, answers). The lead runs the fleet (check-ins, launches, fix rounds, PRs) and asks Kyle only with `factory ask`; Dispatch replies with `factory answer`, which reaches the lead's session. The FLEET tag moves to the lead | skills `dispatch`, `lead`; `factory lead`, `ask`, `answer` | Built (the lead starts here until remote launch lands, then on the homelab) |
+| **Dispatch and lead.** Dispatch is Kyle's desk on the laptop (plans, Plan view, approval, then `factory lead` starts the lead; triage: status, Inbox, answers). The lead runs the fleet (check-ins, launches, fix rounds, PRs) and asks with `factory ask`, which reaches Dispatch's session. Dispatch answers, or escalates to Kyle's Inbox with `factory escalate` and its recommendation. `factory answer` reaches the lead's session and clears the item everywhere. The FLEET tag moves to the lead | skills `dispatch`, `lead`; `factory lead`, `ask`, `answer` | Built (the lead starts here until remote launch lands, then on the homelab) |
 | Full size: the panel's expand button opens the Factory as a tab | | Built |
 | **Lean fleets** (December 2, 2026): the Archway extraction fleet's lessons (November 29 to December 1). At most two lanes at once; 30-minute check-ins that say nothing when nothing changed; Codex's weekly limit read from its panes; fix rounds that rerun only the stages that asked; Sonnet for QA and re-reviews; the lead's full gate before every push; CI green and the body refreshed before Security; base-merge bridges; Codex builders that leave commits to the lead; built base copies and `.fleet/context/`; stop-and-rule at gates and at about 1,500 lines. Why each rule exists: below | `factory status --changes`, `commit`, `update`, `carry`, `bridge`, `ship`, `worktree`, `launch`; `RULES.md`, `models.toml`, `flows/`, `projects/archway.toml`, skills `lead` and `fleet-briefs`, roles `builder`, `qa`, `architect` | Built; first live use on the next Archway fleet |
 | Trackers, the dispatcher's ticket creation | | Not yet |

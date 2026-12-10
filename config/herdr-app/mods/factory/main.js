@@ -1,5 +1,5 @@
-// Factory: two tabs. Inbox: what waits on Kyle (questions, blocked lanes, rulings, plans to
-// approve, any agent that needs him). Flows: the orchestrations, each editable on its canvas.
+// Factory: two tabs. Inbox: what waits on Kyle (plans to approve, items Dispatch escalated to him
+// with its recommendation, any agent that needs him; questions and blocked lanes go to Dispatch). Flows: the orchestrations, each editable on its canvas.
 // A fleet's live map opens from its lead's card in the sidebar.
 // Plans, results and briefs open rendered, as a tab (openDoc). It reads `factory board` (the factory skill's tool), so it
 // shows exactly what the lead sees. Click a running step to go to its agent; click a work's
@@ -564,7 +564,7 @@ export default class Factory extends View {
 
   // The inbox: the factory's items, then any live agent that needs Kyle and isn't one of them.
   inboxItems() {
-    const items = [...(this.data?.inbox ?? [])];
+    const items = (this.data?.inbox ?? []).filter((i) => (i.to ?? "kyle") === "kyle");
     const known = this.steps();
     for (const a of agents().filter((a) => a.status === "blocked")) {
       const f = known[a.address];
@@ -577,8 +577,8 @@ export default class Factory extends View {
   inbox(t) {
     const items = this.inboxItems();
     this.sentItems ??= {};
-    if (!items.length) return [this.empty(t, "Nothing waits on you.", "Questions, blocked lanes, plans to approve, production merges, closed fleets and agents that need you show up here.")];
-    const look = { agent: ["?", t.blocked ?? t.ansi3], question: ["?", t.blocked ?? t.ansi3], blocked: ["!", t.ansi1], ruling: ["◆", t.ansi3], plan: ["✎", t.accent], merge: ["↑", t.ansi2 ?? t.accent], closed: ["✓", t.ansi2 ?? t.accent] };
+    if (!items.length) return [this.empty(t, "Nothing waits on you.", "Plans to approve, what Dispatch escalates to you (with its recommendation) and agents that need you show up here.")];
+    const look = { agent: ["?", t.blocked ?? t.ansi3], question: ["?", t.blocked ?? t.ansi3], escalation: ["?", t.blocked ?? t.ansi3], blocked: ["!", t.ansi1], ruling: ["◆", t.ansi3], plan: ["✎", t.accent], merge: ["↑", t.ansi2 ?? t.accent], closed: ["✓", t.ansi2 ?? t.accent] };
     return items.map((it, i) => {
       const [glyph, color] = look[it.kind] ?? ["·", t.dim];
       const open = () => {

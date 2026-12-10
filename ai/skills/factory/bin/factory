@@ -22,8 +22,10 @@ The lead (a Claude session) decides; this tool does the bookkeeping and the laun
   factory lead <work>                          start the fleet's lead session (after approval)
   factory add-lane <work> <lane> --title T --repo R [--before L...]   a lane for a running work (a ruling split work off)
   factory close <work> --summary S             the lead's last act: check it's all merged, clean up, report, end
-  factory ask <work> <question> [--lane L]     the lead asks Kyle (his Inbox)
-  factory answer <work> <n> <answer>           Dispatch sends Kyle's answer to the lead
+  factory ask <work> <question> [--lane L]     the lead asks Dispatch (its session; Kyle sees it only if escalated)
+  factory escalate <work> <n|id> <recommendation>   Dispatch copies a question or inbox item to Kyle's Inbox
+  factory answer <work> <n> <answer>           Dispatch sends the answer (its own or Kyle's) to the lead
+  factory dismiss <work> <id>                  clear an inbox item
   factory log <work> <text>                    add a newest-first line to log.md
   factory board                                every piece of work as JSON (the Herdr panel)
   factory flows | flow-save <name> <steps>     list flows as JSON | write one (the panel's Flows tab)
@@ -264,6 +266,18 @@ def log(w, text):
     old = path.read_text() if path.exists() else "# Log (newest first)\n\n"
     head, _, rest = old.partition("\n\n")
     path.write_text(f"{head}\n\n- {now()[:16].replace('T', ' ')} {text}\n{rest}")
+
+
+def tell_dispatcher(st, text):
+    """Send a line to Dispatch's session (the terminal `factory new` recorded), across machines.
+    False when there is none or it can't be reached (its terminal is gone after a Mac restart)."""
+    dispatcher = st.get("dispatcher")
+    if not dispatcher or dispatcher == os.environ.get("HC_TERMINAL_ID"):
+        return False
+    there = st.get("dispatcher_host")
+    to = f"{there}/{dispatcher}" if there and there != HOST and "/" not in dispatcher else dispatcher
+    r = subprocess.run(["hc", "send", to, text], capture_output=True, text=True, timeout=120)
+    return r.returncode == 0
 
 
 # ------------------------------------------------------------------ results
@@ -2049,21 +2063,14 @@ def cmd_close(a):
     log(w, "closed: agents ended, worktrees and branches removed, tickets closed")
     # The note reaches the dispatcher across machines while its terminal lives, but that terminal
     # is gone after a Mac restart or a closed tab (hc send then fails). Then the close waits in
-    # Kyle's Inbox, which the Mac's board pulls from this machine.
-    reached = False
-    dispatcher = st.get("dispatcher")
-    if dispatcher and dispatcher != me:
-        there = st.get("dispatcher_host")
-        to = f"{there}/{dispatcher}" if there and there != HOST and "/" not in dispatcher else dispatcher
-        r = subprocess.run(["hc", "send", to, f"factory: {ref} closed. {summary} Lessons: {lessons} (on {HOST})."],
-                           capture_output=True, text=True, timeout=120)
-        reached = r.returncode == 0
+    # factory board's inbox (the Mac's board pulls it from this machine), and Herdr relays it.
+    reached = tell_dispatcher(st, f"factory: {ref} closed. {summary} Lessons: {lessons} (on {HOST}).")
     st.update(status="closed", closed=now(), summary=summary, reported=reached)
     write_json(w / "state.json", st)
     if not reached:
-        log(w, "the dispatcher couldn't be reached; the close is in Kyle's Inbox")
+        log(w, "the dispatcher couldn't be reached; the close waits in factory board's inbox for Dispatch")
     print(f"{ref} closed; results, log.md and lessons.md stay in {w}"
-          + ("" if reached else "; the dispatcher couldn't be reached, so the close waits in Kyle's Inbox"))
+          + ("" if reached else "; the dispatcher couldn't be reached, so the close waits in factory board's inbox for Dispatch"))
     target = lead or me
     if target:
         subprocess.Popen(["sh", "-c", f"sleep 5; hc kill {target}; sleep 2; hc rm {target}"], stdin=subprocess.DEVNULL,
@@ -2255,49 +2262,9 @@ def cmd_board(a):
     for w in sorted(WORK.glob("*/*"), key=lambda d: d.name, reverse=True):
         if not (w / "state.json").exists():
             continue
-        st = work_state(w)
-        if remote(st.get("moved_to")) and not a.local:
+        if remote(work_state(w).get("moved_to")) and not a.local:
             continue  # the machine running it reports it
-        try:
-            plan = load_toml(w / "plan.toml")
-        except Exception:
-            plan = {}
-        title = plan.get("title", w.name)
-        planned = len(plan.get("lanes", []))
-        out = []
-        for lane, ls in refresh(w).items():
-            out.append({"id": lane, "title": ls.get("title", lane), "paused": ls.get("paused"), "repo": ls.get("repo"), "round": ls.get("round", 0),
-                        "after": ls.get("after", []), "flow": ls.get("flow"), "size": ls.get("size"),
-                        "builder": ls.get("builder"), "next": next_action(ls, flow(ls["flow"])), "ship": ls.get("ship"),
-                        "steps": [{**{k: s.get(k) for k in ("id", "role", "model", "status", "round", "agent", "note", "sha", "skills")},
-                                   "result": kept_result(w, lane, s)} for s in ls["steps"]]})
-        if not out and plan.get("lanes"):
-            # Not approved yet: show the planned lines, every station waiting.
-            for ln in plan["lanes"]:
-                try:
-                    _, fl = lane_flow(ln)
-                except SystemExit:
-                    continue
-                builder = ln.get("builds_with", fl.get("builds_with", "codex"))
-                out.append({"id": ln["id"], "title": ln.get("title", ln["id"]), "repo": ln.get("repo"), "round": 0,
-                            "after": ln.get("after", []), "flow": fl.get("name"),
-                            "builder": builder, "planned": True, "next": "after approval",
-                            "size": size_of(ln.get("size", plan.get("size"))),
-                            "steps": [{"id": st["id"], "role": st["role"], "round": 0, "skills": st.get("skills", []),
-                                       "status": "waiting" if runs_at(st, ln.get("size", plan.get("size"))) else "skipped",
-                                       "model": step_model(st, builder)} for st in fl["steps"]]})
-        logtext = (w / "log.md").read_text() if (w / "log.md").exists() else ""
-        last = next((l[2:] for l in logtext.splitlines() if l.startswith("- ")), "")
-        pfile = SKILL / "projects" / f"{w.parent.name}.toml"
-        pname = load_toml(pfile).get("name", w.parent.name) if pfile.exists() else w.parent.name
-        works.append({"project": w.parent.name, "project_name": pname, "created": st.get("created"),
-                      "id": w.name, "title": title, "status": st["status"],
-                      "path": str(w), "plan": str(w / "PLAN.md"), "last": last, "lanes": out,
-                      "sent": bool(st.get("sent")) or "plan sent to Kyle for review" in logtext,
-                      "dispatcher": st.get("dispatcher"), "lead": st.get("lead") or st.get("dispatcher"), "planned": planned, "size": plan.get("size", ""),
-                      "summary": st.get("summary"), "unreported": st.get("reported") is False,
-                      "contracts": [{"id": c["id"], "title": c.get("title", c["id"]), "owner": c.get("owner"),
-                                     "fixed": (w / "contracts" / f"{c['id']}.md").exists()} for c in plan.get("contracts", [])]})
+        works.append(board_work(w))
     items = inbox(works)
     if not a.local:
         for d in remote_boards():
@@ -2306,14 +2273,63 @@ def cmd_board(a):
     print(json.dumps({"works": works, "inbox": sorted(items, key=lambda i: i["rank"]), "host": HOST}))
 
 
+def board_work(w):
+    """One work as `factory board` shows it."""
+    st = work_state(w)
+    try:
+        plan = load_toml(w / "plan.toml")
+    except Exception:
+        plan = {}
+    title = plan.get("title", w.name)
+    planned = len(plan.get("lanes", []))
+    out = []
+    for lane, ls in refresh(w).items():
+        out.append({"id": lane, "title": ls.get("title", lane), "paused": ls.get("paused"), "repo": ls.get("repo"), "round": ls.get("round", 0),
+                    "after": ls.get("after", []), "flow": ls.get("flow"), "size": ls.get("size"),
+                    "builder": ls.get("builder"), "next": next_action(ls, flow(ls["flow"])), "ship": ls.get("ship"),
+                    "steps": [{**{k: s.get(k) for k in ("id", "role", "model", "status", "round", "agent", "note", "sha", "skills")},
+                               "result": kept_result(w, lane, s)} for s in ls["steps"]]})
+    if not out and plan.get("lanes"):
+        # Not approved yet: show the planned lines, every station waiting.
+        for ln in plan["lanes"]:
+            try:
+                _, fl = lane_flow(ln)
+            except SystemExit:
+                continue
+            builder = ln.get("builds_with", fl.get("builds_with", "codex"))
+            out.append({"id": ln["id"], "title": ln.get("title", ln["id"]), "repo": ln.get("repo"), "round": 0,
+                        "after": ln.get("after", []), "flow": fl.get("name"),
+                        "builder": builder, "planned": True, "next": "after approval",
+                        "size": size_of(ln.get("size", plan.get("size"))),
+                        "steps": [{"id": st["id"], "role": st["role"], "round": 0, "skills": st.get("skills", []),
+                                   "status": "waiting" if runs_at(st, ln.get("size", plan.get("size"))) else "skipped",
+                                   "model": step_model(st, builder)} for st in fl["steps"]]})
+    logtext = (w / "log.md").read_text() if (w / "log.md").exists() else ""
+    last = next((l[2:] for l in logtext.splitlines() if l.startswith("- ")), "")
+    pfile = SKILL / "projects" / f"{w.parent.name}.toml"
+    pname = load_toml(pfile).get("name", w.parent.name) if pfile.exists() else w.parent.name
+    return {"project": w.parent.name, "project_name": pname, "created": st.get("created"),
+           "id": w.name, "title": title, "status": st["status"],
+           "path": str(w), "plan": str(w / "PLAN.md"), "last": last, "lanes": out,
+           "sent": bool(st.get("sent")) or "plan sent to Kyle for review" in logtext,
+           "dispatcher": st.get("dispatcher"), "dispatcher_host": st.get("dispatcher_host"), "lead": st.get("lead") or st.get("dispatcher"), "planned": planned, "size": plan.get("size", ""),
+           "summary": st.get("summary"), "unreported": st.get("reported") is False,
+           "contracts": [{"id": c["id"], "title": c.get("title", c["id"]), "owner": c.get("owner"),
+                          "fixed": (w / "contracts" / f"{c['id']}.md").exists()} for c in plan.get("contracts", [])]}
+
+
 def item_id(i):
     """An Inbox item's identity: the same stop in a later round is a new item."""
     return "|".join(str(i.get(k) if i.get(k) is not None else "") for k in ("kind", "lane", "step", "n", "round"))
 
 
 def inbox(works):
-    """What waits on Kyle, most urgent first: questions, blocked lanes, rulings, plans.
-    Items Kyle cleared (`factory dismiss`, dismissed.json in the work) stay out."""
+    """What waits on Dispatch or Kyle, most urgent first. Each item says whose it is in `to`
+    (Kyle, December 10, 2026): Kyle sees plans to approve and what Dispatch escalates to him
+    (`factory escalate`, with its recommendation); everything else (questions, blocked lanes,
+    stuck lanes, production merges, unreported closes) is Dispatch's, delivered to its session.
+    A work with no Dispatch session on record sends it all to Kyle, so nothing waits unseen.
+    Items cleared (`factory dismiss`, dismissed.json in the work) stay out."""
     items = []
     for w in works:
         ref = f"{w['project']}/{w['id']}"
@@ -2328,7 +2344,13 @@ def inbox(works):
         for q in (json.loads(qfile.read_text()) if qfile.exists() else []):
             if not q.get("answer"):
                 items.append({"kind": "question", "rank": 0, "work": ref, "lane": q.get("lane"), "n": q["n"],
-                              "title": q["question"], "detail": f"{w['title']} · question #{q['n']} from the lead"})
+                              "title": q["question"], "detail": f"{w['title']} · question #{q['n']} " + (
+                                  f"(was inbox item {q['from_item']})" if q.get("from_item") else "from the lead"),
+                              "told": bool(q.get("told")), **({"open": q["open"]} if q.get("open") else {})})
+                if q.get("escalated"):  # Kyle's copy, with Dispatch's recommendation
+                    items.append({"kind": "escalation", "rank": 0, "work": ref, "lane": q.get("lane"), "n": q["n"], "to": "kyle",
+                                  "title": q["question"], "detail": f"{w['title']} · Dispatch recommends: {q['escalated']['recommendation']}",
+                                  **({"open": q["open"]} if q.get("open") else {})})
         for l in w["lanes"]:
             lane_path = Path(w["path"]) / "lanes" / l["id"] / "results"
             for s in l["steps"]:
@@ -2366,6 +2388,7 @@ def inbox(works):
         gone = set(read_json(dfile)) if dfile.exists() else set()
         for i in items[start:]:
             i["id"] = item_id(i)
+            i.setdefault("to", "kyle" if i["kind"] == "plan" or not w.get("dispatcher") else "dispatch")
         items[start:] = [i for i in items[start:] if i["id"] not in gone]
     return sorted(items, key=lambda i: i["rank"])
 
@@ -2444,8 +2467,8 @@ def cmd_lead(a):
     task = (f"You are the lead of factory fleet {ref}. Use the lead skill: run `factory status {ref}`, then "
             f"carry the work to done. Before anything else, schedule your check-ins with CronCreate every 30 minutes "
             f"(e.g. '7,37 * * * *': run factory status {ref} --changes and the lead skill's next actions); without it you "
-            f"never wake again once your turn ends. Questions for Kyle go to his Inbox "
-            f"with factory ask; his answers arrive here as messages.")
+            f"never wake again once your turn ends. Questions go to Dispatch "
+            f"with factory ask (it takes to Kyle what's his); answers arrive here as messages.")
     argv = list(models()["claude"]["writes"])
     machine = remote(a.on if a.on is not None else run_machine(p))
     if machine:
@@ -2515,14 +2538,28 @@ def cmd_lead(a):
         clear_gates(lead)
 
 
+def read_questions(w):
+    return read_json(w / "questions.json") if (w / "questions.json").exists() else []
+
+
 def cmd_ask(a):
-    """The lead asks Kyle something: it lands in his Inbox; Dispatch brings the answer back."""
+    """The lead asks something: it goes to Dispatch's session, which answers it or escalates it to
+    Kyle (`factory escalate`). It stays in `factory board`'s inbox until answered."""
     w = find_work(a.work)
-    qs = read_json(w / "questions.json") if (w / "questions.json").exists() else []
-    qs.append({"n": len(qs) + 1, "lane": a.lane, "question": " ".join(a.question), "asked": now(), "answer": None})
+    qs = read_questions(w)
+    q = {"n": len(qs) + 1, "lane": a.lane, "question": " ".join(a.question), "asked": now(), "answer": None}
+    qs.append(q)
     write_json(w / "questions.json", qs)
-    log(w, f"asked Kyle #{len(qs)}: {' '.join(a.question)[:80]}")
-    print(f"question #{len(qs)} is in Kyle's Inbox")
+    ref = f"{w.parent.name}/{w.name}"
+    q["told"] = tell_dispatcher(work_state(w), (
+        f"factory: the lead of {ref} asks #{q['n']}{f' (lane {a.lane})' if a.lane else ''}: {q['question']} "
+        f"Answer it with `factory answer {ref} {q['n']} \"<answer>\"`, or take it to Kyle with "
+        f"`factory escalate {ref} {q['n']} \"<your recommendation>\"`."))
+    write_json(w / "questions.json", qs)
+    log(w, f"asked Dispatch #{q['n']}: {q['question'][:80]}")
+    print(f"question #{q['n']} sent to Dispatch" if q["told"]
+          else f"question #{q['n']} is in Kyle's Inbox (no Dispatch session on record)" if not work_state(w).get("dispatcher")
+          else f"question #{q['n']} waits in factory board's inbox (Dispatch's session couldn't be reached; Herdr relays it)")
 
 
 def cmd_answer(a):
@@ -2533,20 +2570,60 @@ def cmd_answer(a):
         r = remote_factory(moved, "answer", f"{w.parent.name}/{w.name}", str(a.n), *a.answer)
         print((r.stdout or r.stderr).strip())
         return
-    qs = read_json(w / "questions.json") if (w / "questions.json").exists() else []
+    qs = read_questions(w)
     q = next((q for q in qs if q["n"] == a.n), None) or die(f"no question #{a.n} in {w.name}")
+    if q.get("answer"):
+        die(f"question #{a.n} was answered already ({q['answered']}): {q['answer']}")
+    # Answering clears it everywhere: Dispatch's item and, if escalated, Kyle's copy.
     q.update(answer=" ".join(a.answer), answered=now())
     write_json(w / "questions.json", qs)
     st = work_state(w)
-    text = f"Kyle answers question #{q['n']} ({q['question'][:80]}): {q['answer']}"
+    who = "Kyle" if q.get("escalated") else "Dispatch"
+    text = f"{who} answers question #{q['n']} ({q['question'][:80]}): {q['answer']}"
     if st.get("lead"):
         subprocess.run(["hc", "send", st["lead"], text], capture_output=True, timeout=30)
-    log(w, f"Kyle answered #{q['n']}")
+    log(w, f"{who} answered #{q['n']}")
     print(f"answer sent to the lead ({st.get('lead') or 'no lead running: it reads questions.json'})")
 
 
+def cmd_escalate(a):
+    """Dispatch takes an item to Kyle: a copy lands in his Inbox with Dispatch's recommendation.
+    <n> is a question number, or the id of any other inbox item (a blocked lane, a production
+    merge, a result's "Needs Kyle:"), which becomes question #n so `factory answer` works on it."""
+    w = find_work(a.work)
+    ref = f"{w.parent.name}/{w.name}"
+    moved = remote(work_state(w).get("moved_to"))
+    if moved:  # the questions live on that machine
+        r = remote_factory(moved, "escalate", ref, a.n, *a.recommendation)
+        print((r.stdout or r.stderr).strip())
+        sys.exit(r.returncode)
+    qs = read_questions(w)
+    if a.n.isdigit():
+        q = next((q for q in qs if q["n"] == int(a.n)), None) or die(f"no question #{a.n} in {w.name}")
+    else:
+        it = next((i for i in inbox([board_work(w)]) if i["id"] == a.n), None) or die(
+            f"no inbox item {a.n!r} in {w.name} (ids are in factory board's inbox)")
+        if it["kind"] in ("question", "escalation") and it.get("n"):
+            q = next(q for q in qs if q["n"] == it["n"])
+        else:
+            q = {"n": len(qs) + 1, "lane": it.get("lane"), "question": f"{it['title']} ({it['detail']})" if it.get("detail") else it["title"],
+                 "asked": now(), "answer": None, "told": True, "from_item": it["id"],
+                 **({"open": it.get("open") or it.get("url")} if it.get("open") or it.get("url") else {})}
+            qs.append(q)
+            f = w / "dismissed.json"  # it lives on as question #n now; don't list it twice
+            gone = read_json(f) if f.exists() else []
+            write_json(f, gone + [it["id"]])
+    if q.get("answer"):
+        die(f"question #{q['n']} was answered already ({q['answered']}): {q['answer']}")
+    q["escalated"] = {"recommendation": " ".join(a.recommendation), "at": now()}
+    write_json(w / "questions.json", qs)
+    log(w, f"Dispatch escalated #{q['n']} to Kyle: {q['question'][:80]}")
+    print(f"question #{q['n']} is in Kyle's Inbox with your recommendation; answer it with "
+          f"factory answer {ref} {q['n']} \"<his answer>\"")
+
+
 def cmd_dismiss(a):
-    """Kyle cleared an Inbox item (from Herdr): it stays out of the Inbox. The lane is untouched."""
+    """Kyle (from Herdr) or Dispatch cleared an inbox item: it stays out. The lane is untouched."""
     w = find_work(a.work)
     moved = remote(work_state(w).get("moved_to"))
     if moved:  # the work and its Inbox live on that machine
@@ -2558,7 +2635,7 @@ def cmd_dismiss(a):
     if a.id not in gone:
         gone.append(a.id)
         write_json(f, gone)
-        log(w, f"Kyle cleared Inbox item {a.id}")
+        log(w, f"cleared inbox item {a.id}")
     print("cleared")
 
 
@@ -2604,6 +2681,8 @@ def main():
     s.set_defaults(f=cmd_lead)
     s = sub.add_parser("ask"); s.add_argument("work"); s.add_argument("question", nargs="+"); s.add_argument("--lane"); s.set_defaults(f=cmd_ask)
     s = sub.add_parser("answer"); s.add_argument("work"); s.add_argument("n", type=int); s.add_argument("answer", nargs="+"); s.set_defaults(f=cmd_answer)
+    s = sub.add_parser("escalate"); s.add_argument("work"); s.add_argument("n", help="a question number or an inbox item id")
+    s.add_argument("recommendation", nargs="+"); s.set_defaults(f=cmd_escalate)
     s = sub.add_parser("dismiss"); s.add_argument("work"); s.add_argument("id"); s.set_defaults(f=cmd_dismiss)
     s = sub.add_parser("log"); s.add_argument("work"); s.add_argument("text", nargs="+"); s.set_defaults(f=cmd_log)
     s = sub.add_parser("add-lane"); s.add_argument("work"); s.add_argument("lane")

@@ -27,15 +27,32 @@ function label(tab, lead) {
   return (tab.name === prog || !tab.named) && telling ? live : base;
 }
 
-// The factory's inbox (docs/factory.md): checked every 30 seconds so the Factory button can show
-// how many things wait on Kyle, and each new one is posted as a notification that opens the panel.
-const FACTORY = `${appHome().replace(/\/\.config\/herdr-app\/?$/, "")}/.agents/skills/factory/bin/factory`;
+// The factory's inbox (docs/factory.md), checked every 30 seconds. Kyle's items (`to: "kyle"`:
+// plans to approve and what Dispatch escalates) count on the Factory button and post a
+// notification that opens the panel. Dispatch's items (questions, blocked and stuck lanes) go
+// to Dispatch's session with hc send instead, once each; a failed send is tried again.
+const HOME = appHome().replace(/\/\.config\/herdr-app\/?$/, "");
+const FACTORY = `${HOME}/.agents/skills/factory/bin/factory`;
+const HC = `${HOME}/.local/bin/hc`; // the app's PATH may not have ~/.local/bin
 const itemKey = (i) => [i.kind, i.work, i.lane ?? "", i.step ?? "", i.title].join("|");
+const forKyle = (i) => (i.to ?? "kyle") === "kyle"; // a board without `to` (an older factory) is all Kyle's
+
+// What Dispatch's session gets for an item `factory ask` didn't already deliver.
+function relayText(i) {
+  const where = [i.lane && `lane ${i.lane}`, i.step && `step ${i.step}`].filter(Boolean).join(", ");
+  const open = i.open ? ` Result: ${i.open}${i.machine ? ` (on ${i.machine}: hc file read --on ${i.machine} ${i.open})` : ""}.` : "";
+  const ref = i.n ? String(i.n) : i.id;
+  return `factory: ${i.work} needs Dispatch (${i.kind}${where ? `, ${where}` : ""}): ${i.title}. ${i.detail ?? ""}.${open}`
+    + (i.kind === "question" ? ` Answer it with \`factory answer ${i.work} ${i.n} "<answer>"\`, or` : " Handle it with the lead, clear it with"
+      + ` \`factory dismiss ${i.work} '${i.id}'\`, or`)
+    + ` take it to Kyle with \`factory escalate ${i.work} '${ref}' "<your recommendation>"\`.`;
+}
 
 export default class Tabs extends View {
   init(_props, cx) {
     this.inbox = [];
     try { this.seen = new Set(JSON.parse(localStorage.getItem("factory.seen") ?? "[]")); } catch { this.seen = new Set(); }
+    try { this.relayed = new Set(JSON.parse(localStorage.getItem("factory.relayed") ?? "[]")); } catch { this.relayed = new Set(); }
     if (cx && !checking()) {
       this.checkInbox(cx);
       cx.timer.every(30000, (cx) => this.checkInbox(cx));
@@ -51,18 +68,31 @@ export default class Tabs extends View {
     cx.spawn(async (cx) => {
       const r = await exec("python3", [FACTORY, "board"], { timeout: 60000 }).catch(() => null);
       if (r?.code !== 0) return;
-      let items;
-      try { items = JSON.parse(r.stdout).inbox ?? []; } catch { return; }
+      let board;
+      try { board = JSON.parse(r.stdout); } catch { return; }
+      const all = board.inbox ?? [];
+      const items = all.filter(forKyle);
       const fresh = items.filter((i) => !this.seen.has(itemKey(i)));
       for (const i of fresh) {
         notify({ title: i.title, body: i.detail ?? "", level: i.kind === "plan" ? "info" : "warning",
           action: { name: "layout.show", args: { id: "inbox-panel" } } });
         this.seen.add(itemKey(i));
       }
+      // Dispatch's items reach its session, never Kyle's notifications.
+      for (const i of all.filter((i) => !forKyle(i) && !i.told && !this.relayed.has(itemKey(i)))) {
+        const w = (board.works ?? []).find((x) => `${x.project}/${x.id}` === i.work);
+        if (!w?.dispatcher) continue;
+        const to = w.dispatcher_host && w.dispatcher_host !== board.host && !w.dispatcher.includes("/")
+          ? `${w.dispatcher_host}/${w.dispatcher}` : w.dispatcher;
+        const s = await exec(HC, ["send", to, relayText(i)], { timeout: 20000 }).catch(() => null);
+        if (s?.code === 0) this.relayed.add(itemKey(i));
+      }
       // Forget items that left the inbox, so one that comes back is news again.
-      const live = new Set(items.map(itemKey));
+      const live = new Set(all.map(itemKey));
       for (const k of [...this.seen]) if (!live.has(k)) this.seen.delete(k);
+      for (const k of [...this.relayed]) if (!live.has(k)) this.relayed.delete(k);
       localStorage.setItem("factory.seen", JSON.stringify([...this.seen]));
+      localStorage.setItem("factory.relayed", JSON.stringify([...this.relayed]));
       this.inbox = items;
       cx.notify();
     });

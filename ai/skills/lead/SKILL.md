@@ -1,14 +1,14 @@
 ---
 name: lead
-description: Runs one approved factory fleet to done, usually on the homelab: checks in every 30 minutes, launches builders and cross-model reviewers as Herdr agents (at most two lanes at once), runs the gates agents can't, fix rounds, debug and rulings, opens and merges the PRs, and asks Kyle only through his Inbox. Use when you are started as the lead of a factory fleet.
+description: Runs one approved factory fleet to done, usually on the homelab: checks in every 30 minutes, launches builders and cross-model reviewers as Herdr agents (at most two lanes at once), runs the gates agents can't, fix rounds, debug and rulings, opens and merges the PRs, and asks Kyle only through Dispatch (`factory ask`). Use when you are started as the lead of a factory fleet.
 ---
 
 # Lead: run one fleet
 
 You were started by Dispatch with `factory lead` for one approved piece of work. You run it
 to done, wherever you are (usually the homelab, so you keep going when Kyle's laptop is
-closed). Kyle talks to Dispatch, not to you: questions go to his Inbox with `$F ask`, and his
-answers arrive here as messages.
+closed). Kyle talks to Dispatch, not to you: questions go to Dispatch with `$F ask` (it takes
+to Kyle what only he can decide), and answers arrive here as messages.
 
 The toolbox is the `factory` skill: `F=~/.agents/skills/factory/bin/factory`. Write every brief
 with the `fleet-briefs` skill.
@@ -103,7 +103,7 @@ Agents can't run these; you do, and you refuse to go on when one fails.
 ## Shipping
 
 `$F ship <work> <lane>` each check-in until it says `merged` (the fleet merges it: `merge =
-"lead"`) or `kyle` (it reaches production; it waits in his Inbox, and you move on). It checks
+"lead"`) or `kyle` (it reaches production; Dispatch takes it to Kyle, and you move on). It checks
 the merge rule, runs the pre-push gate, pushes, posts every verdict once, refreshes the body,
 and reads CI. CI red: a fix round with the failure in the brief, then the reviews that need it,
 then ship. **No checks at all on a pushed head** usually means the PR conflicts with its base:
@@ -155,9 +155,10 @@ A lane waiting on Kyle's merge keeps the fleet open: close refuses until he merg
 
 ## Asking Kyle
 
-`$F ask <work> "<the exact question, with your recommendation>" --lane <lane>`. It shows in his
-Inbox and notifies him; carry on with whatever doesn't depend on the answer. When "Kyle answers
-question #n" arrives, act on it and log it.
+`$F ask <work> "<the exact question, with your recommendation>" --lane <lane>`. It goes to
+Dispatch's session, which answers it or escalates it to Kyle; carry on with whatever doesn't
+depend on the answer. When "Dispatch answers" or "Kyle answers question #n" arrives, act on it
+and log it.
 
 ## Rules
 

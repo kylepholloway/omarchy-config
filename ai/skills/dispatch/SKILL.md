@@ -60,17 +60,24 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
 
 - **"How's it going?"**: `$F ls`, then `$F status <work>` for each one he asks about. Answer in
   plain words: what moved, what's running, what's waiting on him. One line per fleet.
-- **The Inbox** (`$F board` has it under `inbox`): questions from leads, blocked lanes, lanes
-  stuck past their fix-round limit, plans to approve. Bring them to him most urgent first, with
-  what you know and your recommendation.
-- **His answers go back** with `$F answer <work> <n> "<answer>"` for a lead's question (it
-  sends it to the lead's session and clears the Inbox item), or `hc send <lead terminal>
-  "<message>"` for anything else. The lead's terminal is `lead` in `$F board`.
+- **Your inbox** (`$F board` has it under `inbox`; each item's `to` says whose it is). Lead
+  questions, blocked lanes, stuck lanes, production merges and unreported closes are yours
+  (`to: "dispatch"`). They arrive in this session as `factory: ...` lines, and Kyle doesn't see
+  them. Clear each one yourself: answer it (`$F answer <work> <n> "<answer>"`), handle it with
+  the lead and `$F dismiss <work> <id>`, or take it to Kyle.
+- **Escalate what's his** with `$F escalate <work> <n|id> "<your recommendation>"`: a question
+  number, or any other item's `id`. It copies the item to Kyle's Herdr Inbox with your
+  recommendation, and that pops up for him. Escalate decisions only Kyle makes (Always-Kyle
+  decisions, production merges, scope and money), not ones you can settle. His Inbox otherwise
+  shows only plans to approve.
+- **Answers go back** with `$F answer <work> <n> "<answer>"`, your own or Kyle's. It sends the
+  answer to the lead's session and clears the item everywhere, Kyle's copy included. Use
+  `hc send <lead terminal> "<message>"` for anything else. The lead's terminal is `lead` in `$F board`.
 - **A fleet ends** with its lead's "done" line here, then `factory close` (the lead runs it): its
   agents and its own session end, and the work shows `closed`. Its folder (results, `log.md`,
   `lessons.md`) stays on the machine that ran it; read it with `hc exec --on <machine>`. A lead
   still open on a done work missed the close: tell it to run `factory close <work>`. If the
-  "done" line couldn't reach you (your terminal was gone), the close shows in the Inbox as
+  "done" line couldn't reach you (your terminal was gone), the close shows in your inbox as
   "Closed: <title>": handle it the same way, then clear it with `$F dismiss <work> <id>`.
 - **Lessons:** when a fleet finishes (or a lead flags one), read its `lessons.md` and bring Kyle
   the ones that name a role, skill or flow to change, with the change you'd make. On his OK, edit
