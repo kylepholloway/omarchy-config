@@ -731,7 +731,8 @@ def clear_gates(terminal, seconds=90):
 
 def cmd_new(a):
     p = project(a.project)
-    wid = f"{dt.date.today().isoformat()}-{a.slug}"
+    # A slug that already starts with a date keeps it (2026-12-10-2026-12-10-mac-overflow happened).
+    wid = a.slug if re.match(r"\d{4}-\d{2}-\d{2}-", a.slug) else f"{dt.date.today().isoformat()}-{a.slug}"
     w = WORK / a.project / wid
     if w.exists():
         die(f"{w} exists")
