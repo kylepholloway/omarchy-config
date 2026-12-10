@@ -1178,7 +1178,7 @@ def cmd_preview(a):
         print(f"bypass: send header x-vercel-protection-bypass: ${pv['bypass_env']} (and x-vercel-set-bypass-cookie: true)")
 
 
-def prepush(w, d, ls, repo, wt, full, waived=None):
+def prepush(w, d, ls, repo, wt, full):
     """The lead's gate before any push: the worktree is exactly the head, no conflict markers, and
     the repo's full local gate (build, the whole unit suite, fixtures, guards) passes. A builder's
     targeted tests are not the gate: a targeted run missed a 10-test regression the full suite
@@ -1197,13 +1197,6 @@ def prepush(w, d, ls, repo, wt, full, waived=None):
     if marks:
         die(f"conflict markers in the diff at {full[:9]}: {marks[0]}")
     cmds = repo.get("prepush", [])
-    if waived:
-        # Dispatch-approved only (e.g. a suite that fails the same way on the untouched base, or
-        # load-sensitive timing tests on a busy homelab). CI stays the required merge check.
-        ls["prepush"] = {"sha": full, "ok": True, "ran": [], "waived": waived, "at": now()}
-        write_json(d / "state.json", ls)
-        log(w, f"{d.name}: pre-push gate WAIVED at {full[:9]}: {waived}")
-        return
     # The factory's untracked files (.fleet/, .factory/, PR_BODY.md) aren't the repo's: a formatter
     # check over the tree failed on them (82 files on f699). Set them aside for the gate only.
     aside = Path(str(wt) + ".factory-aside")
@@ -1262,8 +1255,6 @@ def head_record(wt, ls, base, head, sh, check):
     gate = ls.get("prepush") or {}
     if gate.get("sha") == head and gate.get("ran"):
         lines += ["- Lead's pre-push gate, passed at this head: " + "; ".join(f"`{c}`" for c in gate["ran"])]
-    if gate.get("waived"):
-        lines += [f"- Lead's pre-push gate waived at this head (Dispatch): {gate['waived']}. CI is the merge check."]
     revs = []
     for s in ls["steps"]:
         if s.get("review") and s["status"] == "approved" and s["id"] not in ("debug", "ruling"):
@@ -1311,7 +1302,7 @@ def cmd_ship(a):
     if pending and not for_security:
         die(f"not ready: {pending[0][1]}")
     full = git(wt, "rev-parse", head)
-    prepush(w, d, ls, repo, wt, full, getattr(a, "gate_waived", None))
+    prepush(w, d, ls, repo, wt, full)
 
     base = ls.get("base") or repo.get("base", "main")
     branch = ls["branch"]
@@ -2588,7 +2579,6 @@ def main():
 
     s = sub.add_parser("preview"); s.add_argument("work"); s.add_argument("lane"); s.add_argument("--wait", type=int, default=900); s.set_defaults(f=cmd_preview)
     s = sub.add_parser("ship"); s.add_argument("work"); s.add_argument("lane")
-    s.add_argument("--gate-waived", metavar="REASON", help="Dispatch-approved: skip the local pre-push gate; CI still gates the merge")
     s.set_defaults(f=cmd_ship)
     s = sub.add_parser("commit"); s.add_argument("work"); s.add_argument("lane")
     s.add_argument("-m", "--message", action="append", required=True); s.set_defaults(f=cmd_commit)
