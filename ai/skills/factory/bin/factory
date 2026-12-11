@@ -1111,10 +1111,12 @@ def gh(path, *args, check=True):
     return r.stdout.strip()
 
 
-def merge_owner(repo, ln):
+def merge_owner(repo, ln, planned=None):
     """Who merges a lane's pull request: "lead" (the fleet merges it itself) or "kyle" (it reaches
-    production, so the pull request waits for him). A repo without a setting is Kyle's."""
-    return ln.get("merge") or repo.get("merge") or "kyle"
+    production, or Kyle reviews it himself, so the pull request waits for him). The plan's lane wins
+    over the lane's state: a lane added to plan.toml with merge = "kyle" after its state was written
+    once merged anyway (lessons, December 11). A repo without a setting is Kyle's."""
+    return (planned or {}).get("merge") or ln.get("merge") or repo.get("merge") or "kyle"
 
 
 def done_with(p, repo, wt, branch):
@@ -1431,7 +1433,7 @@ def cmd_ship(a):
     # The body, refreshed from the head every time it changes: the builder's text, then the record.
     body = f"{intro}\n\n{head_record(wt, ls, base, full, sh, check)}\n\n{footer}"
     digest = hashlib.sha1(body.encode()).hexdigest()
-    merging = sh["status"] == "green" and not for_security and merge_owner(repo, ls) == "lead"
+    merging = sh["status"] == "green" and not for_security and merge_owner(repo, ls, plan_lane(w, a.lane)) == "lead"
     # Once Security has the record, the body stays put: every edit reruns CI on some repos (16
     # minutes each), and #750 lost two runs to edits after Security approved. Later changes go in
     # comments; Security re-checks only when the code changes.
@@ -1445,7 +1447,7 @@ def cmd_ship(a):
         sh["status"] = "security"
         log(w, f"{a.lane}: CI green at {head[:9]} and the body refreshed; Security next")
     elif sh["status"] == "green":
-        if merge_owner(repo, ls) == "lead":
+        if merge_owner(repo, ls, plan_lane(w, a.lane)) == "lead":
             gh(wt, "pr", "merge", pr, "--squash", "--delete-branch", "--match-head-commit", full)
             if sh.get("body") != digest:
                 # The final record as a comment: a body edit, even after the merge, starts a CI run
