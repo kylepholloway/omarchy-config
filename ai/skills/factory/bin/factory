@@ -1362,6 +1362,10 @@ def cmd_ship(a):
             sh.update(pr=found[0]["number"], url=found[0]["url"])
         else:
             title = ls.get("title") or a.lane
+            # Repos with a release parser need a Conventional Commit title, and GitHub caps titles at
+            # 256 characters; a long or prose lane title failed three times (catalog lessons).
+            if len(title) > 120 or not re.match(r"^[a-z]+(\([^)]+\))?!?: ", title):
+                title = git(wt, "log", "-1", "--format=%s", check=False) or title
             # Open it with the full body (the record included), so no edit follows at once: on repos
             # that rerun CI on body edits, that edit cancelled the first run, a wasted run per PR.
             chk = repo.get("ci_check") or p.get("ci_check") or "CI gate"
@@ -1726,6 +1730,9 @@ def cmd_launch(a):
     if Path(brief).resolve() != kept.resolve():  # a brief already written there crashed launch (SameFileError)
         shutil.copy2(brief, kept)
     p = project(st["project"])
+    if not a.cwd and not (ls.get("worktree") and Path(ls["worktree"]).expanduser().is_dir()):
+        # Without a worktree the agent once started in the group root, which is not a repo (catalog lessons).
+        die(f"{a.lane}: no worktree on disk yet: run `factory worktree {a.work} {a.lane}` first")
     cwd = Path(a.cwd or ls.get("worktree") or p["root"]).expanduser()
     inbox = cwd / ".factory"
     inbox.mkdir(exist_ok=True)
