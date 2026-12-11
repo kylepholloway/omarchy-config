@@ -1320,7 +1320,10 @@ def cmd_ship(a):
         elif s.get("role") != "builder" and not same(s.get("sha") or "", head):
             pending.append((s, f"{s['id']} approved {(s.get('sha') or '?')[:9]}, but the head is {head[:9]}; "
                                f"re-review it, or factory carry / bridge"))
-    for_security = bool(pending) and all(s.get("role") == "security" and s["status"] == "waiting" for s, _ in pending)
+    # Security waiting, or approved at an older head (a later commit made it stale), both mean
+    # "only Security is left": push, get CI green, then Security reviews the new head (#276, December 11).
+    for_security = bool(pending) and all(s.get("role") == "security" and s["status"] in ("waiting", "approved")
+                                         for s, _ in pending)
     if pending and not for_security:
         die(f"not ready: {pending[0][1]}")
     full = git(wt, "rev-parse", head)
