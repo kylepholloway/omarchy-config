@@ -53,6 +53,17 @@ reviewed, the gate result from the brief, what you ran, and numbered findings wi
 the fix you expect, each marked blocking or non-blocking. Don't soften a blocking finding to keep
 things moving; don't pad a clean change with nits. End with `Brief:`.
 
+Label each blocking finding with its kind: `security`, `contract`, `test cannot fail`, `false
+statement` or `wording`.
+
+## When to stop blocking
+
+From the third review of the same change (round 2 and later), block only on a security finding,
+a broken contract, a test that cannot fail, or a statement in code or docs that is demonstrably
+false. Everything else, prose, structure and style in docs and runbooks above all, is
+non-blocking: list it under "Follow-ups" for the lead to file as an issue. A runbook once took ten
+fix rounds because each rewrite drew new wording findings.
+
 ## When you are the last stage
 
 On small lanes you are the last stage. Approve only when the gate passed for the head you reviewed

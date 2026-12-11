@@ -38,6 +38,8 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
    - **Lanes:** split by repo and by kind of work. Pick each lane's `flow` from `flows/` by
      its `used_for`; the flow sets the stations and its `builds_with` the builder model
      (override with `builds_with` on the lane when there's a reason; say it).
+     Codex builders have no Docker and no network: a lane that needs a container, a local
+     Supabase or Temporal workflow tests builds with `claude` (its peer review then runs on Codex).
    - **Contracts:** every interface two lanes share (an API shape, a table, an event). Name its
      owner lane. Dependent lanes list it in `after`.
    - **Order:** `after` on each lane. Contracts first, then what depends on them.
