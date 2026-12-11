@@ -1030,6 +1030,9 @@ def cmd_worktree(a):
     base = repo.get("base", "main")
     path = HOME / "worktrees" / st["project"] / f"{w.name}-{a.lane}"
     branch = f"factory/{w.name}/{a.lane}"
+    if not path.exists() or (repo.get("setup") and not ls.get("base_checkout")):
+        # A stale origin/<base> once cut a lane one merge behind its prerequisite (lessons #25).
+        git(src, "fetch", "-q", "origin", base, check=False)
     if not path.exists():
         start = f"origin/{base}" if subprocess.run(["git", "-C", src, "rev-parse", "--verify", "-q", f"origin/{base}"],
                                                   capture_output=True).returncode == 0 else base
