@@ -38,8 +38,10 @@ security = "opus"
 qa = "opus"   # QA is Codex; this applies only when Codex refuses a lane (filter) and QA falls back to Claude
 
 [codex]
-writes = ["codex", "--sandbox", "workspace-write", "--ask-for-approval", "never"]
-reads = ["codex", "--sandbox", "workspace-write", "--ask-for-approval", "never"]  # it must write its verdict file
+# Fleet agents run without the Vercel plugin: its updated hooks open a trust screen that stalls every
+# new agent (December 11, 2026). Kyle's own hooks (Herdr agent state) stay on.
+writes = ["codex", "--sandbox", "workspace-write", "--ask-for-approval", "never", "-c", "plugins.\"vercel@claude-plugins-official\".enabled=false"]
+reads = ["codex", "--sandbox", "workspace-write", "--ask-for-approval", "never", "-c", "plugins.\"vercel@claude-plugins-official\".enabled=false"]  # it must write its verdict file
 # How hard Codex thinks (model_reasoning_effort), by the same difficulty.
 [codex.difficulty.easy]
 default = "low"
