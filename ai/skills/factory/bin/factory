@@ -720,14 +720,16 @@ def gate_key(screen):
     return None
 
 
-def clear_gates(terminal, seconds=90):
+def clear_gates(terminal, seconds=90, task=None):
     end = time.time() + seconds
     quiet = 0
+    hooks = False
     time.sleep(3)
     while time.time() < end:
         screen = subprocess.run(["hc", "read", terminal], capture_output=True, text=True, timeout=20).stdout
         key = gate_key(screen)
         if key:
+            hooks = hooks or "Hooks need review" in screen or "t trust all" in screen
             subprocess.run(["hc", "keys", terminal, key], capture_output=True, timeout=20)
             quiet = 0
             time.sleep(2)
@@ -735,6 +737,14 @@ def clear_gates(terminal, seconds=90):
         if "didn't start because this folder isn't trusted" in screen:
             print(f"factory: {terminal}: the agent refused the folder", file=sys.stderr)
             return "failed"
+        # Skipping Codex's hooks notice drops the task given on its command line: the agent then sits
+        # at an empty prompt with nothing in context (December 11, 2026). Give it the task again.
+        if hooks and task and "Context 0% used" in screen and "Ask Codex to do anything" in screen:
+            subprocess.run(["hc", "send", terminal, task], capture_output=True, timeout=30)
+            hooks = False
+            quiet = 0
+            time.sleep(3)
+            continue
         quiet += 1
         if quiet >= 4:
             return
@@ -1851,11 +1861,11 @@ def cmd_launch(a):
     if terminal and not a.no_wait:
         # A first start sometimes ends at a bare shell (a passphrase prompt cancelled, a sandbox that
         # wouldn't start). Try once more, in a fresh tab; a second failure is the lead's to read.
-        if clear_gates(terminal) == "failed" or start_failed(terminal):
+        if clear_gates(terminal, task=task) == "failed" or start_failed(terminal):
             log(w, f"{a.lane}: {step['id']} didn't start in {terminal}; trying once more in a fresh tab")
             stop_terminal(terminal)
             terminal = start(2)
-            if terminal and (clear_gates(terminal) == "failed" or start_failed(terminal)):
+            if terminal and (clear_gates(terminal, task=task) == "failed" or start_failed(terminal)):
                 print(f"factory: {a.lane}: {step['id']} didn't start twice ({terminal}): read it with hc read", file=sys.stderr)
     if step["id"] not in ("ruling", "debug"):
         step.update(status="running", started=now(), agent=terminal, result=str(result))
