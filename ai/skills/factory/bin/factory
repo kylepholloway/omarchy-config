@@ -1130,8 +1130,19 @@ def merge_owner(repo, ln, planned=None):
 
 
 def done_with(p, repo, wt, branch):
-    """A merged lane's worktree and local branch go; its results stay in the work folder."""
+    """A merged lane's worktree and local branch go; its results stay in the work folder. Its .fleet/
+    evidence (regrade outputs, measurements, build records) is copied to the work folder's
+    shared/<lane>/ first: later lanes staged it from the worktree and found it gone (lessons 36, 38)."""
     src = str(p["root"] / repo["path"])
+    fleet = Path(wt) / ".fleet"
+    m = re.match(r"factory/(\d{4}-\d{2}-\d{2}-[^/]+)/([^/]+)$", branch or "")
+    dest = next((x for x in WORK.glob(f"*/{m.group(1)}") if x.is_dir()), None) if m else None
+    if fleet.is_dir() and dest:
+        try:
+            shutil.copytree(fleet, dest / "shared" / m.group(2) / "fleet", dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("node_modules", "*.pack", "litellm-src", "pins"))
+        except OSError as e:
+            print(f"factory: couldn't keep {fleet}: {e}", file=sys.stderr)
     subprocess.run(["git", "-C", src, "worktree", "remove", "--force", wt], capture_output=True)
     subprocess.run(["git", "-C", src, "branch", "-D", branch], capture_output=True)
 
