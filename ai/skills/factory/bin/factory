@@ -1752,6 +1752,14 @@ def cmd_launch(a):
     inbox = cwd / ".factory"
     inbox.mkdir(exist_ok=True)
     common = exclude_in(cwd, ".factory/", ".fleet/", "/PR_BODY.md")
+    # A review reads a committed range. Launching one over a builder's uncommitted work gives it an
+    # empty range, and it escalates without reviewing (five times on December 11, 2026).
+    if step["review"] and step["id"] not in ("ruling", "debug") and ls.get("worktree") and not a.cwd and not a.force:
+        dirty = subprocess.run(["git", "-C", str(cwd), "status", "--porcelain", "--untracked-files=no"],
+                               capture_output=True, text=True).stdout.strip()
+        if dirty:
+            die(f"{a.lane}: the builder's work is uncommitted; commit it first (factory commit {a.work} {a.lane} -m ...), "
+                f"then launch {step['id']} (--force overrides)")
     context = fill_context(w, ls, p, cwd) if ls.get("worktree") and not a.cwd else []
     result = inbox / f"result-{a.lane}-{tag}.md"
     result.unlink(missing_ok=True)
