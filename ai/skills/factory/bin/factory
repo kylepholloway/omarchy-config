@@ -687,10 +687,19 @@ def herdr(command, args):
 
 
 def space_id(name):
-    r = subprocess.run(["herdr-app", "ls"], capture_output=True, text=True, timeout=30)
-    for s in json.loads(r.stdout).get("spaces", []):
-        if s["name"] == name:
-            return s["id"]
+    # herdr-app ls can briefly list only some spaces (December 12, 2026: launches refused for about a
+    # minute), so look again a few times before deciding the space doesn't exist.
+    for attempt in range(6):
+        r = subprocess.run(["herdr-app", "ls"], capture_output=True, text=True, timeout=30)
+        try:
+            spaces = json.loads(r.stdout).get("spaces", [])
+        except json.JSONDecodeError:
+            spaces = []
+        for s in spaces:
+            if s["name"] == name:
+                return s["id"]
+        if attempt < 5:
+            time.sleep(10)
     die(f"no Herdr space named {name!r}; make it or set `space` in the project file")
 
 
