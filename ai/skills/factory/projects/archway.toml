@@ -70,6 +70,7 @@ merge = "lead"
 gate = "ci"
 # The AI gateway (LiteLLM) that holds the provider keys: a sensitive path, so every lane here is at least standard.
 # The first lane writes its CI, setup and prepush; until then the lead runs the lane's own proof commands.
+setup = ["pnpm install --frozen-lockfile"]
 
 [repos.brain]
 path = "archway-brain"

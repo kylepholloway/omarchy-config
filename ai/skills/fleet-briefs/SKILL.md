@@ -112,3 +112,10 @@ every time.
 - The station runs on the right model (the tool refuses a same-model review).
 - Its lane's `after` contracts and lanes are done.
 - You have the head sha you're asking about, from the last result.
+- Every cross-repo dependency the brief names (another lane's export, docs, migrations) is staged
+  under `.fleet/context/<lane>-<sha>/` at a pinned revision, copied with
+  `git -C <repo> show <sha>:<path>` into the same relative path (never flattened by filename:
+  same-named rollbacks once overwrote their migrations). Name that folder and sha in the brief.
+  Reviewers stop on a dependency they can't read; on December 12, 2026 that cost three architect
+  and review runs.
+- Every approval the brief cites is copied from the verdict line with its sha, never paraphrased.
