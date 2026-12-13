@@ -416,7 +416,8 @@ def active(ls):
     sh = ls.get("ship") or {}
     finished = sh.get("status") in ("merged", "kyle") and sh.get("head") == ls.get("head")
     # Paused for a lane added ahead of it (factory add-lane --before): it doesn't hold a slot.
-    return started(ls) and not finished and not ls.get("paused")
+    # Dropped (state.json "dropped": "<why>"): parked out of the work; it never holds a slot.
+    return started(ls) and not finished and not ls.get("paused") and not ls.get("dropped")
 
 
 def run_number(ls, step_id):
@@ -615,6 +616,8 @@ def refresh(w):
 def next_action(st, fl):
     """What the lead should do next for a lane, in plain words."""
     steps = st["steps"]
+    if st.get("dropped"):
+        return f"dropped: {st['dropped']}"
     if st.get("paused"):
         return f"paused: {st['paused']}; it resumes when that merges"
     if any(s["status"] == "blocked" for s in steps):
@@ -958,7 +961,7 @@ def cmd_status(a):
         # Unchanged lanes stay hidden only while they're waiting on something else. A lane whose
         # next action is the lead's (blocked, ship, carry, launch) shows at every check-in: hidden,
         # such lanes sat idle for an hour or more, four times in one day.
-        waiting = next_action(ls, flow(ls["flow"])).startswith(("wait:", "queued", "merged", "paused", "kyle"))
+        waiting = next_action(ls, flow(ls["flow"])).startswith(("wait:", "queued", "merged", "paused", "kyle", "dropped"))
         if a.changes and seen.get(lane) == fp and (waiting or not started(ls)):
             continue
         seen[lane] = fp
@@ -999,7 +1002,7 @@ def finish_if_done(w, st, states):
     """Mark the work done once every lane is merged, handed to Kyle, or has nothing to run."""
     def finished(ls):
         sh = ls.get("ship") or {}
-        nothing = all(x["status"] == "skipped" for x in ls["steps"])
+        nothing = all(x["status"] == "skipped" for x in ls["steps"]) or ls.get("dropped")
         return nothing or (sh.get("status") in ("merged", "kyle") and sh.get("head") == ls.get("head"))
     if st.get("status") == "running" and states and all(finished(ls) for ls in states.values()):
         st.update(status="done", done=now())
@@ -2080,7 +2083,7 @@ def cmd_close(a):
     if st.get("status") not in ("done", "closed"):
         missing.append(f"the work is {st.get('status')}, not done")
     for lane, ls in lanes.items():
-        if all(x["status"] == "skipped" for x in ls["steps"]):
+        if all(x["status"] == "skipped" for x in ls["steps"]) or ls.get("dropped"):
             continue
         sh = ls.get("ship") or {}
         repo = p.get("repos", {}).get(ls.get("repo"), {})
