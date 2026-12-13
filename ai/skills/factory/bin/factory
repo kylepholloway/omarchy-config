@@ -1427,8 +1427,15 @@ def cmd_ship(a):
             title = ls.get("title") or a.lane
             # Repos with a release parser need a Conventional Commit title, and GitHub caps titles at
             # 256 characters; a long or prose lane title failed three times (catalog lessons).
-            if len(title) > 120 or not re.match(r"^[a-z]+(\([^)]+\))?!?: ", title):
-                title = git(wt, "log", "-1", "--format=%s", check=False) or title
+            conv = re.compile(r"^[a-z]+(\([^)]+\))?!?: ")
+            if len(title) > 120 or not conv.match(title):
+                # The lane's first Conventional Commit, never a merge or chore: titling #989 from its
+                # head ("chore: merge main") made release-please skip it (December 13, 2026).
+                subjects = git(wt, "log", "--reverse", "--no-merges", "--format=%s", f"origin/{base}..HEAD",
+                               check=False).splitlines()
+                pick = next((x for x in subjects if conv.match(x) and len(x) <= 120
+                             and not x.startswith(("chore", "merge"))), None)
+                title = pick or next((x for x in subjects if conv.match(x) and len(x) <= 120), None) or title
             # Open it with the full body (the record included), so no edit follows at once: on repos
             # that rerun CI on body edits, that edit cancelled the first run, a wasted run per PR.
             chk = repo.get("ci_check") or p.get("ci_check") or "CI gate"
