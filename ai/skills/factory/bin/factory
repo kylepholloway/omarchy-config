@@ -1545,6 +1545,43 @@ def cmd_commit(a):
     print(f"{a.lane}: head {head[:9]} {header}")
 
 
+def cmd_gate_record(a):
+    """Record a pre-push gate that ran on another machine (December 12, 2026: extractors gates moved to
+    the homelab because ten lanes' suites overloaded the Mac). The log must show the gate ran on this
+    lane's exact head and that every one of the repo's prepush commands, in order, exited 0. The gate
+    script prints one line per command, `FACTORY-GATE sha=<full sha> cmd=<i> exit=<code> run=<command>`,
+    then `FACTORY-GATE done sha=<full sha>`. Anything less is refused; nothing is ever recorded by hand."""
+    w, st, d, ls, p, repo, wt = lane_ctx(a)
+    full = git(wt, "rev-parse", "HEAD")
+    if ls.get("head") and ls["head"] != full:
+        die(f"the worktree is at {full[:9]}, not the lane's head {ls['head'][:9]}")
+    cmds = repo.get("prepush", [])
+    text = Path(a.log).read_text(errors="replace")
+    lines = re.findall(r"^FACTORY-GATE sha=([0-9a-f]{40}) cmd=(\d+) exit=(-?\d+) run=(.*)$", text, re.M)
+    if not re.search(rf"^FACTORY-GATE done sha={full}$", text, re.M):
+        die(f"the log has no 'FACTORY-GATE done sha={full[:9]}...' line: the gate didn't finish on this head")
+    seen = {}
+    for sha, i, code, run in lines:
+        if sha != full:
+            die(f"the log has a command run on {sha[:9]}, not the head {full[:9]}")
+        seen[int(i)] = (int(code), run.strip())
+    for i, cmd in enumerate(cmds):
+        if i not in seen:
+            die(f"the log has no result for prepush command {i} ({cmd})")
+        code, run = seen[i]
+        if run != cmd.strip():
+            die(f"prepush command {i} in the log is '{run}', not the repo's '{cmd}'")
+        if code != 0:
+            die(f"prepush command {i} ({cmd}) exited {code}")
+    kept = d / "results" / f"prepush-{full[:9]}-{a.machine}.log"
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(a.log, kept)
+    ls["prepush"] = {"sha": full, "ok": True, "ran": cmds, "at": now(), "on": a.machine, "log": str(kept)}
+    write_json(d / "state.json", ls)
+    log(w, f"{a.lane}: pre-push gate passed at {full[:9]} on {a.machine} ({len(cmds)} commands, log {kept.name})")
+    print(f"{a.lane}: recorded the {a.machine} pre-push gate at {full[:9]}")
+
+
 def cmd_update(a):
     """Merge the base into the lane, as "chore: merge <base> into <branch>". On a conflict it stops
     with the files: brief the builder to resolve them, then factory commit concludes the merge.
@@ -2745,6 +2782,9 @@ def main():
     s = sub.add_parser("answer"); s.add_argument("work"); s.add_argument("n", type=int); s.add_argument("answer", nargs="+"); s.set_defaults(f=cmd_answer)
     s = sub.add_parser("escalate"); s.add_argument("work"); s.add_argument("n", help="a question number or an inbox item id")
     s.add_argument("recommendation", nargs="+"); s.set_defaults(f=cmd_escalate)
+    s = sub.add_parser("gate-record", help="record a pre-push gate run on another machine, from its log")
+    s.add_argument("work"); s.add_argument("lane"); s.add_argument("log"); s.add_argument("--machine", default="vm-ai")
+    s.set_defaults(f=cmd_gate_record)
     s = sub.add_parser("dismiss"); s.add_argument("work"); s.add_argument("id"); s.set_defaults(f=cmd_dismiss)
     s = sub.add_parser("log"); s.add_argument("work"); s.add_argument("text", nargs="+"); s.set_defaults(f=cmd_log)
     s = sub.add_parser("add-lane"); s.add_argument("work"); s.add_argument("lane")
