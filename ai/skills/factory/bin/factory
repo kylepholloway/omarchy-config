@@ -605,9 +605,22 @@ def refresh(w):
             elif parsed:
                 s["note"] = f"result unreadable: {parsed[1]}"
             elif alive is not None and s.get("agent") and agent_gone(alive, s["agent"]):
-                s["note"] = "agent gone without a result"
-            elif alive is not None and s.get("agent") and agent_stalled(alive, s["agent"], s.get("started")):
-                s["note"] = "agent stopped without a result: read its screen (hc read), then answer it or relaunch"
+                if not s.get("note", "").startswith("agent gone"):
+                    log(w, f"{lane}: {s['id']} agent {s['agent']} ({s.get('model', '?')}) exited without a result")
+                s["note"] = f"agent gone without a result ({s.get('model', '?')})"
+            elif alive is not None and s.get("agent") and agent_stalled(alive, s["agent"], s.get("nudged") or s.get("started")):
+                # Five agents stopped mid-work on December 12, 2026, most on Codex under load. One nudge
+                # first: many just ended their turn early. The lead hears only if it stops again.
+                if not s.get("nudged"):
+                    subprocess.run(["hc", "send", s["agent"], "You stopped before writing your result file. "
+                                    "Continue the task from where you left off, and finish by writing the result "
+                                    "file your brief names. If you're blocked, write that in the result file."],
+                                   capture_output=True, timeout=30)
+                    s["nudged"] = now()
+                    s.pop("note", None)
+                    log(w, f"{lane}: {s['id']} agent {s['agent']} ({s.get('model', '?')}) stopped early; nudged once")
+                else:
+                    s["note"] = "agent stopped without a result after a nudge: read its screen (hc read), then answer it or relaunch"
             elif alive is not None and s.get("note", "").startswith("agent "):
                 s.pop("note")  # a relaunched agent is alive and working: drop the last agent's note
         write_json(d / "state.json", st)
@@ -1957,6 +1970,7 @@ def cmd_launch(a):
                 print(f"factory: {a.lane}: {step['id']} didn't start twice ({terminal}): read it with hc read", file=sys.stderr)
     if step["id"] not in ("ruling", "debug"):
         step.update(status="running", started=now(), agent=terminal, result=str(result))
+        step.pop("nudged", None)
         step.pop("note", None)
     else:
         steps.append({**step, "status": "running", "started": now(), "agent": terminal, "result": str(result)})
