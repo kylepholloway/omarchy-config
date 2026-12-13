@@ -346,11 +346,15 @@ def agent_stalled(alive, terminal, started):
     it stopped early (a sandbox that wouldn't start, a question it asked on screen)."""
     t = alive.get(terminal) or {}
     status = t.get("status") if isinstance(t.get("status"), str) else (t.get("status") or {}).get("state")
+    return status in ("idle", "done") and age_of(started) > 120
+
+
+def age_of(started):
+    """Seconds since an ISO time; 0 if it's missing or unreadable."""
     try:
-        age = (dt.datetime.now().astimezone() - dt.datetime.fromisoformat(started)).total_seconds()
+        return (dt.datetime.now().astimezone() - dt.datetime.fromisoformat(started)).total_seconds()
     except (TypeError, ValueError):
-        age = 0
-    return status in ("idle", "done") and age > 120
+        return 0
 
 
 def close_tab_of(terminal):
@@ -604,7 +608,9 @@ def refresh(w):
                     subprocess.run(["hc", "rm", s["agent"]], capture_output=True, timeout=30)
             elif parsed:
                 s["note"] = f"result unreadable: {parsed[1]}"
-            elif alive is not None and s.get("agent") and agent_gone(alive, s["agent"]):
+            elif alive is not None and s.get("agent") and agent_gone(alive, s["agent"]) and age_of(s.get("started")) > 120:
+                # Not in its first two minutes: a terminal reads as a shell until its program starts,
+                # which logged three healthy launches as exits on December 13, 2026.
                 if not s.get("note", "").startswith("agent gone"):
                     log(w, f"{lane}: {s['id']} agent {s['agent']} ({s.get('model', '?')}) exited without a result")
                 s["note"] = f"agent gone without a result ({s.get('model', '?')})"
