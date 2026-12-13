@@ -1411,7 +1411,11 @@ def cmd_ship(a):
     footer = f"---\nFactory fleet `{st['project']}/{w.name}`, lane `{a.lane}` ({ls.get('size')}, flow {ls['flow']})."
     # Projects whose rules want every PR to end "Change record: #<n>": the lane's tracker ticket is
     # its change record, and the line comes last (Security flagged ship's footer after it).
-    record = change_record(project(st["project"]), f"{st['project']}/{w.name}", a.lane, ls, d)
+    # A lane whose record isn't its own ticket (a shared epic) names it in the plan: `change_record`
+    # on the lane, or on the plan for every lane. ship rewrites the body, so a hand-added line was
+    # lost twice on December 13, 2026.
+    planned = plan_lane(w, a.lane).get("change_record") or plan_of(w).get("change_record")
+    record = planned or change_record(project(st["project"]), f"{st['project']}/{w.name}", a.lane, ls, d)
     if record:
         footer += f"\n\nChange record: {record}"
     if not sh.get("pr"):
