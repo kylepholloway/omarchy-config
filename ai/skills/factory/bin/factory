@@ -608,6 +608,8 @@ def refresh(w):
                 s["note"] = "agent gone without a result"
             elif alive is not None and s.get("agent") and agent_stalled(alive, s["agent"], s.get("started")):
                 s["note"] = "agent stopped without a result: read its screen (hc read), then answer it or relaunch"
+            elif alive is not None and s.get("note", "").startswith("agent "):
+                s.pop("note")  # a relaunched agent is alive and working: drop the last agent's note
         write_json(d / "state.json", st)
         out[lane] = st
     return out
