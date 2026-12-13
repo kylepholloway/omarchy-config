@@ -1411,13 +1411,22 @@ def cmd_ship(a):
     pr = str(sh["pr"])
 
     # Every verdict, posted verbatim once; then any bridge comparisons waiting for the PR.
+    # Keyed by path and content: a re-review can reuse a result path with a new verdict, and
+    # keying by path alone once left #966's re-review verdicts off the PR (December 12, 2026).
     posted = set(sh.get("posted", []))
     for s in ls["steps"]:
         res = kept_result(w, a.lane, s)
-        if s.get("role") == "builder" or not res or res in posted:
+        if s.get("role") == "builder" or not res:
             continue
-        gh(wt, "pr", "comment", pr, "--body", Path(res).read_text().strip())
-        posted.add(res)
+        text = Path(res).read_text().strip()
+        key = f"{res}#{hashlib.sha256(text.encode()).hexdigest()[:16]}"
+        if key in posted:
+            continue
+        # A legacy path-only entry can't say which content went up, and skipping it is the bug this
+        # fixes, so post again: a repeated verdict is noise, a missing one is a record gap.
+        posted.discard(res)
+        gh(wt, "pr", "comment", pr, "--body", text)
+        posted.add(key)
     sh["posted"] = sorted(posted)
     for note in ls.pop("comments", []):
         gh(wt, "pr", "comment", pr, "--body", note)
