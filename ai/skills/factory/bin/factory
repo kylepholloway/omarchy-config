@@ -1619,6 +1619,31 @@ def cmd_gate_record(a):
     print(f"{a.lane}: recorded the {a.machine} pre-push gate at {full[:9]}")
 
 
+def cmd_resolve(a):
+    """Close a build step by a recorded ruling: a builder stopped (a size stop, say) on work that is
+    built and committed, and the ruling settles it without another build round, or a stacked lane
+    starts from a commit another lane's builder made. Only a build step, never a review: a review's
+    approval comes from its own verdict and nothing else. The commit must exist in the lane's worktree
+    and becomes the lane's head."""
+    w, st, d, ls, p, repo, wt = lane_ctx(a)
+    if a.step != "build":
+        die("only a build step can be resolved by a ruling; a review needs its own verdict")
+    s = next((x for x in ls["steps"] if x["id"] == "build"), None)
+    if not s or s["status"] not in ("blocked", "waiting"):
+        die(f"{a.lane}'s build is {s and s['status']}, not blocked or waiting")
+    full = git(wt, "rev-parse", "--verify", f"{a.head}^{{commit}}", check=False)
+    if not full:
+        die(f"{a.head} isn't a commit in {wt}")
+    if git(wt, "rev-parse", "HEAD") != full:
+        die(f"the worktree is at {git(wt, 'rev-parse', 'HEAD')[:9]}, not {full[:9]}: check it out first")
+    s.update(status="approved", sha=full, finished=now(), resolved={"by": a.by, "ruling": a.ruling, "at": now()})
+    s.pop("note", None)
+    ls["head"] = full
+    write_json(d / "state.json", ls)
+    log(w, f"{a.lane}: build resolved at {full[:9]} by {a.by}: {a.ruling}")
+    print(f"{a.lane}: build resolved at {full[:9]}")
+
+
 def cmd_update(a):
     """Merge the base into the lane, as "chore: merge <base> into <branch>". On a conflict it stops
     with the files: brief the builder to resolve them, then factory commit concludes the merge.
@@ -2820,6 +2845,10 @@ def main():
     s = sub.add_parser("answer"); s.add_argument("work"); s.add_argument("n", type=int); s.add_argument("answer", nargs="+"); s.set_defaults(f=cmd_answer)
     s = sub.add_parser("escalate"); s.add_argument("work"); s.add_argument("n", help="a question number or an inbox item id")
     s.add_argument("recommendation", nargs="+"); s.set_defaults(f=cmd_escalate)
+    s = sub.add_parser("resolve", help="close a blocked build step by a recorded ruling, at a commit in the worktree")
+    s.add_argument("work"); s.add_argument("lane"); s.add_argument("step"); s.add_argument("--head", required=True)
+    s.add_argument("--ruling", required=True); s.add_argument("--by", default="Dispatch")
+    s.set_defaults(f=cmd_resolve)
     s = sub.add_parser("gate-record", help="record a pre-push gate run on another machine, from its log")
     s.add_argument("work"); s.add_argument("lane"); s.add_argument("log"); s.add_argument("--machine", default="vm-ai")
     s.set_defaults(f=cmd_gate_record)
