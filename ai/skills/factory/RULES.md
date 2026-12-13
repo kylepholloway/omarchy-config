@@ -18,7 +18,9 @@ instructions: read them before you start.
   it. A Codex sandbox can't fetch, install packages, commit or create git's `index.lock`: the
   lead installs dependencies, builds a read-only copy of the base, puts standards, rulings and
   other repos' files in `.fleet/context/`, stages conflict resolutions and commits your work.
-  Need something else from outside the sandbox? `Needs lead:`, never a workaround. To ask Kyle, one line `Needs Kyle:` with the exact question and your recommendation, and
+  Need something else from outside the sandbox? `Needs lead:`, never a workaround. Never point a
+  dependency (package.json, a lockfile) at a file under `.fleet/` or `.factory/`: CI can't see them.
+  A package you can't fetch is a `Needs lead:`. To ask Kyle, one line `Needs Kyle:` with the exact question and your recommendation, and
   stop.
 - End every result with one line `Brief:` saying what was wrong or missing in your brief
   ("Brief: fine" when nothing was). It is the cheapest way the briefs get better.
