@@ -1782,15 +1782,24 @@ def cmd_launch(a):
                 f"then launch {step['id']} (--force overrides)")
     context = fill_context(w, ls, p, cwd) if ls.get("worktree") and not a.cwd else []
     result = inbox / f"result-{a.lane}-{tag}.md"
-    result.unlink(missing_ok=True)
-    # A relaunch in the same round: set the last attempt's kept result aside (as .try1, .try2),
-    # or status reads it as this run's outcome and shows a running agent as blocked.
+    # A relaunch in the same round: set the last attempt's results aside (as .try1, .try2), or
+    # status reads them as this run's outcome and shows a running agent as blocked. That includes a
+    # result still in the inbox that was never collected: deleting it lost a ruling twice (mac-overflow
+    # lesson 41; December 12, 2026, a memory ruling overwrote sweep-archway's design ruling).
     kept = d / "results" / result.name
-    if kept.exists():
+    kept.parent.mkdir(parents=True, exist_ok=True)
+
+    def set_aside(f):
         n = 1
         while kept.with_name(f"{kept.stem}.try{n}.md").exists():
             n += 1
-        kept.rename(kept.with_name(f"{kept.stem}.try{n}.md"))
+        shutil.move(str(f), str(kept.with_name(f"{kept.stem}.try{n}.md")))
+
+    if kept.exists():
+        set_aside(kept)
+    if result.exists() and result.stat().st_size and not result.is_symlink():
+        set_aside(result)
+    result.unlink(missing_ok=True)
 
     spec = {"lens": build_step(fl).get("lens", "")}
     # The lane's name only: on a fix round the lane title (often the whole lane's goal) read to
