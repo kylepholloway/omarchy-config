@@ -113,6 +113,11 @@ githubstatus.com (an Actions outage drops the events), then close and reopen the
 trigger CI again. Update the tracker when it merges. Never merge a lane that has a `Needs Kyle:`
 waiting.
 
+Before merging a change that alters an exported signature, or a migration that revokes or
+refuses a write path, grep every live fleet's branches for callers. A refused write path also
+bumps the consumer's test fixtures in the same change; otherwise its CI stays green on old
+fixtures and the first live run fails (m233 and the Tags store, December 13, 2026).
+
 ## Budget
 
 `factory launch` refuses Claude agents past the weekly stop, and while Claude's use runs ahead of

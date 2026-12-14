@@ -44,6 +44,17 @@ preview = { vercel = "archway-platform", bypass_env = "VERCEL_BYPASS_PLATFORM" }
 #   npx supabase db reset, apply the new migration, run its checks, then npx supabase stop
 # Always stop it, even on failure (a trap): its ports 54321-54329 listen on all addresses while up.
 # Never put real data or keys in it. factory close also removes it if a lane left it running.
+# Local stack notes (Catalog fleet, December 13-14, 2026):
+#   - Pin the CLI as CI does: npx supabase@2.105.0 (bare npx supabase now installs 3.x).
+#   - vm-ai's search domain (holloway.network) has a wildcard record, so Kong resolves container
+#     names to a LAN host and /rest/v1 returns 502. Fix: remove the `search` line from the Kong
+#     container's resolv.conf, then reload Kong.
+#   - A contract run exposes the schemas the branch's CI job exposes (engine,public), not engine alone.
+#     Read the CI job's service settings before a scratch run.
+#   - The MCP integration suites take their database and API addresses separately; set both.
+# Node: gate each repo on its CI's Node, never vm-ai's login Node 26: workflows and platform 22,
+# extractors 24 (its tests use --test-isolation=none). Put that Node first on PATH for prepush.
+# Formatting gates must not see factory scratch: keep .fleet/ and .factory/ out of format:check.
 
 [repos.workflows]
 path = "archway-workflows"
@@ -52,6 +63,9 @@ merge = "lead"
 gate = "ci"
 setup = ["pnpm install --frozen-lockfile", "pnpm build"]
 prepush = ["pnpm typecheck", "pnpm lint", "pnpm test --passWithNoTests=false"]
+# The engine contract suite uses fixed ports 54319/54320: two lanes running it at once write into
+# each other's database. Run one contract suite at a time on a machine until the harness takes
+# ports from env. A run after a base merge that changed pnpm-lock.yaml needs a fresh pnpm install.
 
 [repos.extractors]
 path = "archway-extractors"

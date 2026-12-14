@@ -34,6 +34,17 @@ ruling case it can't meet, or an existing test expectation that would have to ch
 calls (which baseline a comparison uses, updating a probe's anchors when the code it points at
 moves) are its to make and say in its result; on #699 two builder runs stopped on exactly these.
 
+Name the hidden costs up front (Catalog fleet, December 13-14, 2026):
+- A change to a function body: grep for tests that assert the whole body and name them.
+- A new engine migration ships its rollback script, `supabase/rollbacks/<same name>.sql`, not a
+  rollback note.
+- A spend or guard change: the builder first lists the pieces it needs in other repos and stops
+  if one repo alone can't make it safe. Check that a guard can be atomic with what it guards
+  before deciding it.
+- Code that ships unwired: its docs say it's unwired and link the issue, nothing more.
+- A change that needs a running worker replaced: brief the hold from the start, and never put a
+  cutover runbook in a product PR.
+
 A sweep ("no other file says X") is a claim to find, not a phrase: give example phrasings and
 ask the builder to grep the variants, across every place agent instructions live (the project
 file lists them). A phrase-only grep missed "You may run on either model".
@@ -50,7 +61,8 @@ can answer.
 A reviewer brief names the range, the rulings that bind (by path), and the evidence files
 (the builder's result, measurement outputs, CI). It doesn't restate the plan or paste the
 design; the reviewer reads the files. List the builder's numbers and say which predate the
-head: reviewers check them and re-run one only when it looks wrong or is stale.
+head: reviewers check them and re-run one only when it looks wrong or is stale. Say that CI
+runs only after ship, so a missing CI result on the head is expected at review time.
 
 ## First review
 
