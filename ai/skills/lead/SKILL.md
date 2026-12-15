@@ -83,6 +83,8 @@ Agents can't run these; you do, and you refuse to go on when one fails.
   into its own log with its exit code checked, and refuse on a failure or a conflict marker.
   A builder's targeted tests are not the gate: they missed a 10-test regression the full suite
   caught. A failure goes back to the builder as a fix round with the log.
+  Run full suites and gates on the homelab when the lead runs on the Mac: with agents working,
+  the Mac's load reached 14 and timed out tests that pass alone (December 14).
 - **Never pipe a gate into `tail` or `head` before `&&`.** Redirect to a log and check the exit
   code (a piped `&&` once opened a PR with a failing test).
 - **CI green before Security, and the body refreshed.** When only Security is left, `factory
