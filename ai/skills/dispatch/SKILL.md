@@ -123,6 +123,15 @@ detail below it. Use no brain file paths, no plan codes and no "moved to" stubs,
 that the page renders. The full writing guide is the "How we write docs here" page under
 Start here.
 
+**Weekly Notion lint.** Once a week (and after a big filing), run `cd ~/Archway/notion-migration &&
+node lint.mjs` on the Mac. It takes about 10 minutes, only reads, never prints the key and exits 1
+on findings. It checks the Page standard in Start here: titles and icons, duplicate sibling titles,
+brain paths and stubs, British spellings and retired vocabulary, "Where it stands" dates older than
+60 days, databases with no description or unused options, and dead mentions. Fix real findings
+yourself, following the page standard. Add a `lint-allow.json` entry, with its reason, only for
+something deliberate. Titles carry no dates or codes (the Date property does); search by the
+current title.
+
 
 
 Leads on the homelab are hc children of this session's terminal, by address. hc keeps that
