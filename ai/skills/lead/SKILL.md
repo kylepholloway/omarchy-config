@@ -188,9 +188,8 @@ or memory notes into it. Repo docs (AGENTS.md, READMEs, code comments) still cha
 repo with the code. Anything else that should be written down goes in the close summary's
 **For Notion** list.
 
-Fleets never touch Notion (Kyle, December 14, 2026): no Notion tool or key on the homelab, for
-the lead or any agent. Standards an agent needs come from the repo it works in (`AGENTS.md`,
-`docs/`, `agents/`, `skills/`) or from the brief's context files. A question about product
-knowledge, a decision or a standard that isn't in the repo goes to Dispatch with `$F ask`;
-Dispatch answers from Notion. At close, the For Notion list goes to Dispatch in the summary, and
-Dispatch files it.
+Fleets read Notion but never write to it (Kyle, December 14, 2026). On the homelab, the `notion`
+MCP tool reads the team spaces. Standards an agent needs come from the repo first (`AGENTS.md`,
+`docs/`, `agents/`, `skills/`), then from Notion; name the page in the brief. A question Notion
+and the repo don't answer goes to Dispatch with `$F ask`. At close, the For Notion list goes to
+Dispatch in the summary, and Dispatch files it.
