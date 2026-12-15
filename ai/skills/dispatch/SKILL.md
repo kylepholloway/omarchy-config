@@ -86,6 +86,13 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
   it in omarchy-config `ai/` and commit; that's how the library improves.
 - **Changes of plan** (re-scope, stop a lane, add one): tell the lead; it changes its state.
   Never start or stop agents yourself.
+- **Keep the machines tidy.** A fleet whose lead is gone but whose status still says running
+  was never closed, and its processes linger: on December 14, eight Codex sandboxes and a test
+  run from fleets started December 8 were still alive on vm-ai, four to ten days old and
+  invisible in Herdr. When a fleet's lanes are all merged or dropped, start its lead to run
+  `$F close` (or close it yourself if the lead is gone). In the hourly check, list processes on
+  both machines whose command line names a worktree of a closed or abandoned fleet, and stop
+  them with Kyle's standing OK of December 14 ("keep it tidy as we go").
 
 ## After the Mac restarts
 

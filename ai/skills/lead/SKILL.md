@@ -158,6 +158,10 @@ When `$F status` shows the work `[done]` (every lane merged or with Kyle):
    the work's tracker tickets with the summary, sends Dispatch the summary and the lessons, and
    ends your session (and your check-in cron) last.
 
+After close, check both machines for any process whose command line still names one of the
+work's worktrees (`pgrep -fa <work id>`); a Codex sandbox or a hung test run can outlive its
+agent. Stop them and say so in the summary.
+
 A lane waiting on Kyle's merge keeps the fleet open: close refuses until he merges it.
 
 ## Asking Kyle
