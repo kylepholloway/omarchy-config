@@ -2082,8 +2082,8 @@ def stop_services(ref, lanes):
     ids = subprocess.run(["docker", "ps", "-aq", "--filter", f"label=factory.work={ref}"],
                          capture_output=True, text=True).stdout.split()
     if ids:
-        subprocess.run(["docker", "rm", "-f", *ids], capture_output=True)
-        print(f"removed {len(ids)} container(s) labeled factory.work={ref}")
+        subprocess.run(["docker", "rm", "-f", "-v", *ids], capture_output=True)
+        print(f"removed {len(ids)} container(s) labeled factory.work={ref}, with their volumes")
     for lane, ls in lanes.items():
         cfg = Path(ls.get("worktree") or "/nonexistent") / "supabase" / "config.toml"
         if not cfg.exists():
@@ -2092,7 +2092,7 @@ def stop_services(ref, lanes):
         names = subprocess.run(["docker", "ps", "-aq", "--filter", f"name=supabase_.*_{pid}$"],
                                capture_output=True, text=True).stdout.split() if pid else []
         if names:
-            subprocess.run(["docker", "rm", "-f", *names], capture_output=True)
+            subprocess.run(["docker", "rm", "-f", "-v", *names], capture_output=True)
             print(f"{lane}: stopped local Supabase ({pid}, {len(names)} containers)")
 
 
@@ -2216,6 +2216,10 @@ def cmd_close(a):
             shutil.rmtree(bc, ignore_errors=True)
             print(f"removed base checkout {bc}")
 
+    # 5b. Scratch: corpus clones, measurement copies and other bulk the work made. Results, logs,
+    # lessons, plans and contracts stay. Big top-level folders outside KEEP_AT_CLOSE go too.
+    remove_scratch(w)
+
     # 6. Tracker: close the work's tickets still open (each names the work: "Factory fleet `<ref>`").
     summary = " ".join(a.summary).strip()
     tracker = (p.get("tracker") or {}).get("repo")
@@ -2245,6 +2249,70 @@ def cmd_close(a):
         subprocess.Popen(["sh", "-c", f"sleep 5; hc kill {target}; sleep 2; hc rm {target}"], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         print(f"the lead's session ({target}) ends in a few seconds")
+
+
+KEEP_AT_CLOSE = {"lanes", "lanes-dropped", "contracts", "notes", "rulings", "history", "shared"}
+SCRATCH_BYTES = 200 * 1024 * 1024
+
+
+def dir_bytes(d):
+    r = subprocess.run(["du", "-sb", str(d)], capture_output=True, text=True)
+    try:
+        return int(r.stdout.split()[0])
+    except (IndexError, ValueError):
+        return 0
+
+
+def remove_scratch(w):
+    """Remove a closed work's scratch: its scratch/ folder, any top-level folder over 200 MB
+    outside KEEP_AT_CLOSE, and lane worktree copies left under lanes/*/ (anything but results,
+    briefs and state). Prints what went, so the close log shows it."""
+    targets = [w / "scratch"] if (w / "scratch").is_dir() else []
+    for d in w.iterdir():
+        if d.is_dir() and d.name not in KEEP_AT_CLOSE and d.name != "scratch" and dir_bytes(d) > SCRATCH_BYTES:
+            targets.append(d)
+    for lane in (w / "lanes").glob("*"):
+        for d in lane.iterdir() if lane.is_dir() else []:
+            if d.is_dir() and d.name not in ("results",) and dir_bytes(d) > SCRATCH_BYTES:
+                targets.append(d)
+    for d in targets:
+        size = dir_bytes(d) // (1024 * 1024)
+        subprocess.run(["chmod", "-R", "u+w", str(d)], capture_output=True)
+        shutil.rmtree(d, ignore_errors=True)
+        print(f"removed scratch {d.relative_to(w)} ({size} MB)")
+
+
+def cmd_sweep(a):
+    """Weekly machine hygiene (cron on each factory host): Docker volumes, images and stopped
+    containers nothing uses, and fleets that look abandoned. Never touches a running container
+    or an open fleet's files; abandoned fleets are reported to Dispatch, not closed."""
+    if shutil.which("docker"):
+        for cmd in (["container", "prune", "-f", "--filter", "until=24h"],
+                    ["volume", "prune", "-af"],
+                    ["image", "prune", "-af", "--filter", "until=72h"],
+                    ["builder", "prune", "-f", "--filter", "until=168h"]):
+            r = subprocess.run(["docker", *cmd], capture_output=True, text=True)
+            last = (r.stdout.strip().splitlines() or [""])[-1]
+            print(f"docker {cmd[0]} prune: {last}")
+    stale = []
+    cutoff = time.time() - a.stale_days * 86400
+    for w in sorted(WORK.glob("*/*")):
+        if not (w / "state.json").exists() or work_state(w).get("status") in ("done", "closed"):
+            continue
+        newest = max((f.stat().st_mtime for f in w.rglob("*") if f.is_file()), default=0)
+        if newest < cutoff:
+            stale.append(f"{w.parent.name}/{w.name}")
+    du = shutil.disk_usage(str(HOME))
+    used = 100 * du.used // du.total
+    note = f"disk {used}% used, {du.free // 2**30} GB free"
+    print(note)
+    if stale or used >= 80:
+        msg = (f"factory sweep on {HOST}: {note}."
+               + (f" Fleets with no activity for {a.stale_days} days (close or resume): {', '.join(stale)}." if stale else ""))
+        print(msg)
+        if a.notify:
+            subprocess.run(["hc", "send", a.notify, msg], capture_output=True, text=True, timeout=120)
+
 
 
 def watch_ci(w, lane, wt, pr, check):
@@ -2892,6 +2960,9 @@ def main():
     s = sub.add_parser("close"); s.add_argument("work"); s.add_argument("--force", action="store_true")
     s.add_argument("--summary", nargs="+", required=True, help="one line: what merged (PR numbers) and anything left on purpose")
     s.set_defaults(f=cmd_close)
+    s = sub.add_parser("sweep", help="weekly host hygiene: unused Docker data, stale fleets, disk")
+    s.add_argument("--stale-days", type=int, default=3); s.add_argument("--notify", help="hc terminal to tell (Dispatch's, e.g. kph-mac/t194)")
+    s.set_defaults(f=cmd_sweep)
     s = sub.add_parser("watch", help=argparse.SUPPRESS)
     for x in ("work", "lane", "step", "terminal", "lead", "result"):
         s.add_argument(x)
