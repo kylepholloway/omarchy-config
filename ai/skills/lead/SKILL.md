@@ -187,3 +187,11 @@ brain stays readable as context, but no lane writes new docs, decisions, status,
 or memory notes into it. Repo docs (AGENTS.md, READMEs, code comments) still change in their own
 repo with the code. Anything else that should be written down goes in the close summary's
 **For Notion** list.
+
+Notion is the canonical source for Archway's standards. The brain copies in `.fleet/context/` can
+lag behind. When a lane depends on a standard, name the Notion page in the brief: Code quality,
+Testing, Security, Glossary or Engineering gotchas. Agents read it with the `notion` MCP tool.
+At close, file the For Notion items yourself with that tool, before `$F close`. Put each one
+where the dispatch skill's "Archway documentation: Notion" section says. Follow the page
+standard in Start here → "How we write docs here". Builders and reviewers only read Notion and
+never write to it.
