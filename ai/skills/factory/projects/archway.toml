@@ -64,10 +64,10 @@ base = "staging"                 # merging builds the worker and deploys it to s
 merge = "lead"
 gate = "ci"
 setup = ["pnpm install --frozen-lockfile", "pnpm build"]
-prepush = ["pnpm typecheck", "pnpm lint", "mkdir -p \"$HOME/.cache/gate-tmp\" && PATH=\"$HOME/.cache/node22/bin:$PATH\" TMPDIR=\"$HOME/.cache/gate-tmp\" pnpm test --passWithNoTests=false"]
+prepush = ["pnpm typecheck", "pnpm lint", "mkdir -p \"$HOME/.cache/gate-tmp\" && PATH=\"$HOME/.cache/node22/bin:$PATH\" TMPDIR=\"$HOME/.cache/gate-tmp\" pnpm test --passWithNoTests=false --maxWorkers=4"]
 # The test gate runs on Node 22 when ~/.cache/node22 exists (vm-ai; CI's version): Node 26 fails
 # attempt-store-durability.test.ts with 8 FileHandle-GC errors, base included. TMPDIR is on disk because
-# vm-ai's /tmp is a small tmpfs (Dispatch, December 15, 2026).
+# vm-ai's /tmp is a small tmpfs. --maxWorkers=4 keeps timing tests stable while other fleets gate (Dispatch, December 15, 2026).
 # The engine contract suite uses fixed ports 54319/54320: two lanes running it at once write into
 # each other's database. Run one contract suite at a time on a machine until the harness takes
 # ports from env. A run after a base merge that changed pnpm-lock.yaml needs a fresh pnpm install.
