@@ -2294,6 +2294,15 @@ def cmd_sweep(a):
             r = subprocess.run(["docker", *cmd], capture_output=True, text=True)
             last = (r.stdout.strip().splitlines() or [""])[-1]
             print(f"docker {cmd[0]} prune: {last}")
+    # Session temp folders (Claude Code scratchpads under /tmp, often a small tmpfs) idle for a day.
+    gone = 0
+    for root in Path("/tmp").glob(f"claude-{os.getuid()}/s/*"):
+        if root.is_dir() and not subprocess.run(["find", str(root), "-newermt", "-24 hours", "-print", "-quit"],
+                                                capture_output=True, text=True).stdout.strip():
+            subprocess.run(["chmod", "-R", "u+w", str(root)], capture_output=True)
+            shutil.rmtree(root, ignore_errors=True)
+            gone += 1
+    print(f"removed {gone} idle session temp folder(s)")
     stale = []
     cutoff = time.time() - a.stale_days * 86400
     for w in sorted(WORK.glob("*/*")):
