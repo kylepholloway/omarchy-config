@@ -2692,6 +2692,20 @@ def cmd_lead(a):
         st.update(lead=lead, moved_to=machine)
         write_json(w / "state.json", st)
         log(w, f"lead started on {machine} ({lead}); the work folder lives there now")
+    elif os.environ.get("HC_TERMINAL_ID"):
+        # Started from Dispatch: a child of this terminal, so Herdr nests the lead under Dispatch
+        # like the homelab leads (December 14, 2026; a tab.new lead sat at the top level).
+        cmd = ["hc", "run", "--bg", "--json", "--outlive-parent", "--name", hc_name("lead", w.name.split("-", 3)[-1]),
+               "--cwd", str(p["root"]), f"--label=factory.lead={ref}",
+               f"--label=factory.step={st.get('title') or plan_title(w)}", "--", *LOGIN, *argv, "--", task]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        try:
+            lead = json.loads(r.stdout)["address"]
+        except (json.JSONDecodeError, KeyError):
+            die(f"hc run failed: {(r.stderr or r.stdout).strip()}")
+        st["lead"] = lead
+        write_json(w / "state.json", st)
+        log(w, f"lead started in {lead}")
     else:
         r = herdr("tab.new", {"space": space_id(p["space"]), "name": f"Lead · {w.name}", "folder": str(p["root"]),
                               "argv": argv, "task": task, "focus": False})
@@ -2702,6 +2716,11 @@ def cmd_lead(a):
         log(w, f"lead started in {lead}")
     if st.get("dispatcher") and st["dispatcher"] != lead:
         label(st["dispatcher"], **{"factory.lead": ""})  # the dispatch session hands the tag over
+        if st.get("dispatcher_host", HOST) == HOST:  # and gets its own name back (factory new renamed it)
+            pane = pane_of(st["dispatcher"])
+            if pane:
+                subprocess.run(["herdr-app", "do", "pane.rename", json.dumps({"pane": pane, "name": "Dispatch"})],
+                               capture_output=True, timeout=30)
     print(f"lead for {ref}: {lead}")
     if lead:
         clear_gates(lead)
