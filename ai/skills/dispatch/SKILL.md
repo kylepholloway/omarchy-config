@@ -97,13 +97,14 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
 ## Archway documentation: Notion
 
 Since December 14, 2026, Archway's documentation lives in Notion, not archway-brain. The brain
-stays as read-only context until Kyle archives it. Every agent can reach Notion. This session uses the Notion connector,
-which acts as Kyle. On vm-ai, Claude and Codex have a `notion` MCP server (December 14, 2026)
-that runs as the archway-agents integration, through `~/.local/bin/notion-mcp`, with its key in
-`~/.config/holloway/notion-token`. It sees the team spaces and none of Kyle's private pages.
+stays as read-only context until Kyle archives it. Only this session touches Notion, through
+the Notion connector (it acts as Kyle). Notion stays off the homelab entirely (Kyle, December 14,
+2026): no Notion tool or key for leads or agents. They ask you with `factory ask` when they need
+product knowledge, a decision or a standard, and you answer from Notion. Repo-specific
+standards, agents and skills live in each repo's `docs/`, `agents/` and `skills/` folders.
 
-Leads file their own fleet's **For Notion** items at close. When the close summary arrives,
-check that they landed in the right place, and fix any that didn't. Where things go:
+Leads hand their **For Notion** list over in the close summary; you file each item before
+reporting the close to Kyle. Where things go:
 
 - **Decisions** → a row in the Decision log (Decisions page in the Archway space). Use Locked or
   Exploring, and mark the rows a decision replaces as Superseded.

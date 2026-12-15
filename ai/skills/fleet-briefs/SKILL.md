@@ -116,8 +116,9 @@ take it to Kyle.
 For Archway, every build brief says: update the repo's own docs (AGENTS.md, README) in the same
 change when behavior changes; never write to archway-brain; put anything else worth writing down
 (a decision, a gotcha, a measured result) in a **For Notion** line in your result. Name the
-Notion pages the lane depends on, for example "read the Notion page Engineering gotchas with the
-notion tool"; those pages win over any brain copy in `.fleet/context/`. Agents never write to Notion.
+standards the lane depends on from the repo (`AGENTS.md`, `docs/`, `agents/`, `skills/`).
+Agents have no Notion access; a question that needs product knowledge goes to the lead, who
+asks Dispatch.
 
 
 Every agent ends its result with a `Brief:` line saying what was wrong or missing in its brief
