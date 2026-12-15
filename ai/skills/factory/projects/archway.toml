@@ -1,4 +1,6 @@
-# Archway. Its rules, standards and gates live in archway-brain; this file only points at them.
+# Archway. Docs, decisions and status live in Notion since December 14, 2026 (Dispatch writes them;
+# see the dispatch skill). The rules, standards and gates files below still come from archway-brain,
+# which stays read-only context until Kyle archives it; never write new docs into it.
 name = "Archway"
 space = "Archway"                     # the Herdr space agents start in
 tracker = { kind = "github", repo = "archway-technologies/archway-brain" }

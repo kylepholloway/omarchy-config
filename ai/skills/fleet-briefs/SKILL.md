@@ -113,6 +113,11 @@ take it to Kyle.
 
 ## Every brief ends the same way
 
+For Archway, every build brief says: update the repo's own docs (AGENTS.md, README) in the same
+change when behavior changes; never write to archway-brain; put anything else worth writing down
+(a decision, a gotcha, a measured result) in a **For Notion** line in your result.
+
+
 Every agent ends its result with a `Brief:` line saying what was wrong or missing in its brief
 (the factory rules ask for it). Read it every time. A recurring complaint ("didn't say the gate
 commands", "the contract path was wrong") is a fix to this skill or to the project file, not a

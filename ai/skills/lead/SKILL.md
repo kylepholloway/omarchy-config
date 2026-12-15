@@ -151,6 +151,10 @@ When `$F status` shows the work `[done]` (every lane merged or with Kyle):
 1. Finish `lessons.md`: every lesson names the file to change (a role, skill, flow or the
    factory). Write "none" if nothing went wrong.
 2. `$F close <work> --summary "<what merged, with PR numbers, and anything left on purpose>"`.
+   End the summary with a **For Notion** list: each decision made, status change, and piece of
+   knowledge an engineer or agent would need later (a gotcha, a contract, a measured result),
+   one line each with the PR or file it came from. Write "For Notion: none" if there is nothing.
+   Dispatch files them in Notion.
    It refuses, listing what's missing, until every lane's pull request is merged on GitHub, no
    worktree has uncommitted changes and lessons.md is written. Then it ends every agent and
    terminal the work started, stops its containers and local Supabase, removes each lane's
@@ -177,3 +181,9 @@ You own GitHub and the tracker; agents never touch them. You merge only through 
 (staging and other non-production bases); never merge into production, promote staging, merge a
 release PR, deploy or force-push. Every agent you start is a visible Herdr agent (the tool does
 this); never do lane work in hidden subagents.
+
+Archway's documentation lives in Notion (since December 14, 2026), not in archway-brain. The
+brain stays readable as context, but no lane writes new docs, decisions, status, journal entries
+or memory notes into it. Repo docs (AGENTS.md, READMEs, code comments) still change in their own
+repo with the code. Anything else that should be written down goes in the close summary's
+**For Notion** list.

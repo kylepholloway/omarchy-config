@@ -94,7 +94,31 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
   both machines whose command line names a worktree of a closed or abandoned fleet, and stop
   them with Kyle's standing OK of December 14 ("keep it tidy as we go").
 
-## After the Mac restarts
+## Archway documentation: Notion
+
+Since December 14, 2026, Archway's documentation lives in Notion, not archway-brain. The brain
+stays as read-only context until Kyle archives it. Dispatch is the one that writes to Notion,
+through the Notion MCP connector in this session (it acts as Kyle). Fleets on the homelab have
+no Notion access. They hand their **For Notion** list over in the close summary.
+
+When a fleet closes, file its For Notion items before reporting the close to Kyle:
+
+- **Decisions** → a row in the Decision log (Decisions page in the Archway space). Use Locked or
+  Exploring, and mark the rows a decision replaces as Superseded.
+- **Where things stand** → the Status page ("Where things stand", dated).
+- **Engineering knowledge** → the right page under Product & Engineering → How Archway is built.
+  Gotchas go on "Engineering gotchas"; engine results go under "How the engine works".
+- **Build history of a feature** (plans, specs, run notes) → that feature's "Agent context" page.
+- **Customer or market facts** → Marketing & Sales (Customers, competitors).
+- **Anything private** (money, equity, legal, Kyle's employer) → Kyle's private Founder page,
+  never a teamspace.
+
+Write for two readers. Humans get a plain summary on top. AI agents get the rich technical
+detail below it. Use no brain file paths, no plan codes and no "moved to" stubs, and check
+that the page renders. The full writing guide is the "How we write docs here" page under
+Start here.
+
+
 
 Leads on the homelab are hc children of this session's terminal, by address. hc keeps that
 terminal: after a reboot it comes back as a shell at the same address, with the same tab. Resume
