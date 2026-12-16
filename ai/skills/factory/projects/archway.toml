@@ -97,6 +97,18 @@ base = "main"                    # docs, rules and knowledge; nothing deploys
 merge = "lead"
 gate = "ci"
 
+[repos.lab]
+# Internal engine tooling (Kyle, December 16, 2026): corpus, cheat sheets, graders, Measure calibration,
+# the E2E loop runner. A one-way street: the lab uses production code pinned by version or commit;
+# extractors and workflows never import, vendor or test against the lab. Switch gate to "ci" once the
+# lab-skeleton lane's CI gate is on main.
+path = "archway-lab"
+base = "main"
+merge = "lead"
+gate = "local"
+setup = ["pnpm install --frozen-lockfile || true"]
+prepush = ["test -f package.json && pnpm -s run --if-present check || true"]
+
 [repos.design-system]
 path = "archway-design-system"
 base = "main"                    # merging deploys the docs site to production

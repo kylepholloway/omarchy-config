@@ -2244,7 +2244,16 @@ def cmd_close(a):
         log(w, "the dispatcher couldn't be reached; the close waits in factory board's inbox for Dispatch")
     print(f"{ref} closed; results, log.md and lessons.md stay in {w}"
           + ("" if reached else "; the dispatcher couldn't be reached, so the close waits in factory board's inbox for Dispatch"))
-    target = lead or me
+    # End the lead only. When the lead's terminal is already gone and someone else (Dispatch)
+    # runs the close, `me` is that caller: ending it would kill Dispatch (Dec 16, 2026).
+    target = lead
+    if not target and me:
+        g = subprocess.run(["hc", "get", me], capture_output=True, text=True, timeout=20)
+        try:
+            if (json.loads(g.stdout).get("labels") or {}).get("factory.lead") == ref:
+                target = me
+        except json.JSONDecodeError:
+            pass
     if target:
         subprocess.Popen(["sh", "-c", f"sleep 5; hc kill {target}; sleep 2; hc rm {target}"], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
