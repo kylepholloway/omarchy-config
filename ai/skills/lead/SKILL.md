@@ -85,6 +85,10 @@ Agents can't run these; you do, and you refuse to go on when one fails.
   caught. A failure goes back to the builder as a fix round with the log.
   Run full suites and gates on the homelab when the lead runs on the Mac: with agents working,
   the Mac's load reached 14 and timed out tests that pass alone (December 14).
+  On the homelab, wrap every full suite, performance or timing run and big corpus job in
+  `flock ~/.factory/heavy.lock <command>`, and tell builders to do the same: with five fleets
+  running, vm-ai (15 GB, 6 cores) ran out of memory and a test was killed (December 16).
+  Timing measured while other suites run isn't trustworthy anyway.
 - **Never pipe a gate into `tail` or `head` before `&&`.** Redirect to a log and check the exit
   code (a piped `&&` once opened a PR with a failing test).
 - **CI green before Security, and the body refreshed.** When only Security is left, `factory
