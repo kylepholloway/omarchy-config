@@ -93,6 +93,10 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
   `$F close` (or close it yourself if the lead is gone). In the hourly check, list processes on
   both machines whose command line names a worktree of a closed or abandoned fleet, and stop
   them with Kyle's standing OK of December 14 ("keep it tidy as we go").
+  Also clear stale temp folders on vm-ai: `/tmp` there is a 7.8 GB RAM disk, and leftover agent
+  scratchpads (`/tmp/claude-1001/s/*`) and rehearsal folders filled it to 79% on December 16, 2026,
+  failing a gate. Remove scratchpads with nothing changed in 6 hours and `/tmp/replace-rehearsal.*`
+  folders with nothing changed in 2 hours (Kyle's OK, December 16, 2026).
 
 ## Archway documentation: Notion
 
