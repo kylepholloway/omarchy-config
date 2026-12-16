@@ -2127,6 +2127,50 @@ def change_record(p, ref, lane, ls, d):
     return ls["ticket"]
 
 
+
+def sweep_tmp(work_name):
+    """Clear temp folders agents leave on this machine. On vm-ai /tmp is a 7.8 GB RAM disk that
+    leftover agent scratchpads and rehearsal folders filled to 79% on December 16, 2026, failing a
+    gate. Removes this work's Claude project temp folders, any agent scratchpad with nothing changed
+    in 6 hours, and rehearsal folders with nothing changed in 2 hours. Fresh folders stay: another
+    fleet may be using them."""
+    tmp = Path("/tmp")
+    uid_dir = tmp / f"claude-{os.getuid()}"
+
+    def quiet_for(path, minutes):
+        cutoff = time.time() - minutes * 60
+        try:
+            for root, dirs, files in os.walk(path):
+                for n in dirs + files:
+                    try:
+                        if os.lstat(os.path.join(root, n)).st_mtime > cutoff:
+                            return False
+                    except OSError:
+                        pass
+        except OSError:
+            return False
+        return True
+
+    def drop(path):
+        subprocess.run(["chmod", "-R", "u+w", str(path)], capture_output=True)
+        shutil.rmtree(path, ignore_errors=True)
+        return not path.exists()
+
+    removed = 0
+    if uid_dir.is_dir():
+        for d in uid_dir.glob(f"*worktrees-*{work_name}*"):
+            removed += drop(d)
+        scratch = uid_dir / "s"
+        if scratch.is_dir():
+            for d in scratch.iterdir():
+                if d.is_dir() and quiet_for(d, 360):
+                    removed += drop(d)
+    for d in tmp.glob("replace-rehearsal.*"):
+        if d.is_dir() and quiet_for(d, 120):
+            removed += drop(d)
+    if removed:
+        print(f"cleared {removed} stale temp folders")
+
 def cmd_close(a):
     """Close out a finished work and leave it tidy. It checks first and refuses with everything
     still missing: every lane's pull request merged on GitHub, no worktree with uncommitted
@@ -2227,6 +2271,9 @@ def cmd_close(a):
     # 5b. Scratch: corpus clones, measurement copies and other bulk the work made. Results, logs,
     # lessons, plans and contracts stay. Big top-level folders outside KEEP_AT_CLOSE go too.
     remove_scratch(w)
+
+    # 5c. Temp folders on this machine (Kyle, December 16, 2026: part of spinning a fleet down).
+    sweep_tmp(w.name)
 
     # 6. Tracker: close the work's tickets still open (each names the work: "Factory fleet `<ref>`").
     summary = " ".join(a.summary).strip()
