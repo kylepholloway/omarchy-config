@@ -617,7 +617,15 @@ def refresh(w):
             elif alive is not None and s.get("agent") and agent_stalled(alive, s["agent"], s.get("nudged") or s.get("started")):
                 # Five agents stopped mid-work on December 12, 2026, most on Codex under load. One nudge
                 # first: many just ended their turn early. The lead hears only if it stops again.
-                if not s.get("nudged"):
+                # Never nudge into an open prompt: on December 16, 2026 a nudge's Enter accepted Codex's
+                # low-limit "switch model" offer and moved a run from gpt-6.3-astra to gpt-6-luna.
+                screen = subprocess.run(["hc", "read", s["agent"]], capture_output=True, text=True, timeout=30).stdout[-3000:].lower()
+                if re.search(r"switch(ing)? (to )?(a )?(different |another )?model|usage limit|rate limit|limit reached|approaching .*limit", screen):
+                    s["note"] = "agent is at a limit or model prompt: not nudged; read its screen (hc read) and answer it, never switch models"
+                    if not s.get("limit_logged"):
+                        s["limit_logged"] = now()
+                        log(w, f"{lane}: {s['id']} agent {s['agent']} ({s.get('model', '?')}) is at a limit or model prompt; not nudged")
+                elif not s.get("nudged"):
                     subprocess.run(["hc", "send", s["agent"], "You stopped before writing your result file. "
                                     "Continue the task from where you left off, and finish by writing the result "
                                     "file your brief names. If you're blocked, write that in the result file."],
