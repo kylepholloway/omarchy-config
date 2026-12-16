@@ -2664,7 +2664,7 @@ def inbox(works):
         for l in w["lanes"]:
             lane_path = Path(w["path"]) / "lanes" / l["id"] / "results"
             for s in l["steps"]:
-                res = lane_path / f"{Path(f'result-{l['id']}-{s['id']}-r{s['round']}.md').name}"
+                res = lane_path / f"result-{l['id']}-{s['id']}-r{s['round']}.md"
                 text = res.read_text() if res.exists() else ""
                 ask = next((ln.split(":", 1)[1].strip() for ln in text.splitlines() if ln.startswith("Needs Kyle:")), None)
                 # Answered already: the lead asked Kyle about this lane after the result, and he replied.
