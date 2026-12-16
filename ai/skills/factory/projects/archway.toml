@@ -105,9 +105,9 @@ gate = "ci"
 path = "archway-lab"
 base = "main"
 merge = "lead"
-gate = []                        # no CI yet: the prepush list below is the gate
-setup = ["pnpm install --frozen-lockfile || true"]
-prepush = ["test -f package.json && pnpm -s run --if-present check || true"]
+gate = "ci"                       # the lab's CI gate (archway-lab#2, December 16, 2026)
+setup = ["pnpm install --frozen-lockfile --ignore-scripts", "pnpm pins:setup"]
+prepush = ["pnpm install --frozen-lockfile --ignore-scripts", "pnpm pins:setup", "pnpm test"]   # full suite on vm-ai: CI cannot run the moved tests that need source checkouts
 
 [repos.design-system]
 path = "archway-design-system"
