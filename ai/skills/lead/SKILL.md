@@ -132,6 +132,10 @@ doing everything else in that check-in (carry, bridge, commit, ship, CI, and Cod
 Security), and launch the Claude step at the next check-in. A lane once sat an hour idle because
 its lead treated a pace hold as a full stop.
 
+When Dispatch asks for low Codex effort to save budget, pass `--effort low` to `factory launch`
+for small fix rounds and re-reviews; without it, effort follows the lane's difficulty table
+(December 16, 2026).
+
 `status --changes` reads Codex's "weekly N% left" from its panes and logs it. At about 5% left,
 ask Kyle in one line (`$F ask`) to reset it, and start no new Codex work until he answers. When
 Claude is the tight one, keep to Sonnet re-reviews and fewer lanes, and say so in the log.
