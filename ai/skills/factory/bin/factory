@@ -2782,6 +2782,7 @@ def cmd_lead(a):
             f"never wake again once your turn ends. Questions go to Dispatch "
             f"with factory ask (it takes to Kyle what's his); answers arrive here as messages.")
     argv = list(models()["claude"]["writes"])
+    argv += ["--model", "sonnet"]   # Kyle, December 16, 2026: leads run on Sonnet to save the Claude week
     machine = remote(a.on if a.on is not None else run_machine(p))
     if machine:
         # Hand the work folder over to the machine that runs it; this copy keeps a pointer.

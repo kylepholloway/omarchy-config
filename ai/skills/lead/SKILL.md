@@ -1,6 +1,6 @@
 ---
 name: lead
-description: Runs one approved factory fleet to done, usually on the homelab: checks in every 30 minutes, launches builders and cross-model reviewers as Herdr agents (at most two lanes at once), runs the gates agents can't, fix rounds, debug and rulings, opens and merges the PRs, and asks Kyle only through Dispatch (`factory ask`). Use when you are started as the lead of a factory fleet.
+description: Runs one approved factory fleet to done, usually on the homelab: checks in every 60 minutes, launches builders and cross-model reviewers as Herdr agents (at most two lanes at once), runs the gates agents can't, fix rounds, debug and rulings, opens and merges the PRs, and asks Kyle only through Dispatch (`factory ask`). Use when you are started as the lead of a factory fleet.
 ---
 
 # Lead: run one fleet
@@ -23,14 +23,14 @@ You don't wait for the clock. Every agent `$F launch` starts gets a watcher: whe
 errors or exits, a line arrives here ("factory: <lane> · <step> in <terminal> finished ...").
 Treat it as a check-in right away: `$F status <work> --changes`, then the lane's next action.
 When an agent blocks (a permission prompt, a question), hc types `<hc>... is blocked</hc>`: read
-its screen and unblock it, or ask Kyle. The 30-minute check-in below is the backstop for anything
+its screen and unblock it, or ask Kyle. The hourly check-in below is the backstop for anything
 these miss. Claude Code fires a recurring cron up to half its period late (a 30-minute one up to
 15 minutes), and only while you're idle, so never count on its exact minute.
 
 ## Every check-in
 
-Wake every 30 minutes while lanes run. **First thing in the session, schedule it** with
-CronCreate (`7,37 * * * *`, running `$F status <work> --changes` and this skill's next actions).
+Wake every 60 minutes while lanes run (Kyle, December 16, 2026: save the Claude week). **First thing in the session, schedule it** with
+CronCreate (`7 * * * *`, running `$F status <work> --changes` and this skill's next actions).
 Saying "I'll check back at 09:25" schedules nothing: a session with no cron never wakes once its
 turn ends (the first measurement lead sat idle that way on December 3, 2026). Before you end a
 turn while lanes run, `CronList` must show your check-in. Then, at each check-in:
