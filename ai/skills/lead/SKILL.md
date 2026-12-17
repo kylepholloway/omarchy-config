@@ -124,6 +124,10 @@ refuses a write path, grep every live fleet's branches for callers. A refused wr
 bumps the consumer's test fixtures in the same change; otherwise its CI stays green on old
 fixtures and the first live run fails (m233 and the Tags store, December 13, 2026).
 
+A QA or review verdict of ESCALATE whose only "Needs orchestrator" ask is a run the sandbox blocks (Node or
+tests that can't spawn git, a network or Docker step) is yours: run it outside the sandbox, check the logs it names, record
+the result in the lane and carry on. Don't wait for Dispatch (December 16, 2026: the lab waited twice on this).
+
 ## Budget
 
 `factory launch` refuses Claude agents past the weekly stop, and while Claude's use runs ahead of
