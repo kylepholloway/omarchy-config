@@ -10,10 +10,10 @@
 # for a weekend. Launch refuses Claude agents past the stop, and pauses them while use runs ahead
 # of an even pace from pace_from (at pace_at) to the stop at the weekly reset.
 [budget]
-claude_stop = 85
-pace_from = 63
-pace_at = "2026-12-16T19:00:00-07:00"
-reset = "2026-12-20T12:00:00-07:00"   # Kyle, December 16: fleets get an even pace to 85%; 15% reserved for his own work
+claude_stop = 90
+pace_from = 72.8
+pace_at = "2026-12-18T10:45:00-07:00"
+reset = "2026-12-20T12:00:00-07:00"   # Kyle, December 18: stop raised to 90% (10% is enough for him over the weekend); re-anchored at the old line (72.8%) so the pace stays even
 pace_slack = 1                  # Kyle, December 16, 2026: burning too hot; enforce the pace
 
 [claude]
