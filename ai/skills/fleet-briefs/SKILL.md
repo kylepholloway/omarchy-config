@@ -45,6 +45,19 @@ Name the hidden costs up front (Catalog fleet, December 13-14, 2026):
 - A change that needs a running worker replaced: brief the hold from the start, and never put a
   cutover runbook in a product PR.
 
+More musts (SQL history fleet, December 16, 2026):
+- "An existing test expectation would change" means tests that exist at base, not the builder's
+  own new tests; say so, or the builder stops on its own test.
+- A unit that exists to unlock a consumer names the real-data count that proves it ("68 of 73
+  unknown" once passed as done).
+- A manifest version bump: grep `tests/` for pinned versions and goldens, and run the whole
+  affected test folder once under the heavy lock; a targeted list missed 8 failures.
+- Name the tool whose behavior defines a section (goose's Down), not "sections" in general.
+- A ruling about parser evidence says what is NOT interpreted and the single fallback; a ruling
+  that blocks grading states the before and after graded counts (one took 85 reads to 0).
+- After a second finding in the same rule, the fix brief asks for the structural fallback, not
+  the next pattern; prefix patches took three more rounds.
+
 Feature-specific musts (call links fleet, December 17-18, 2026):
 - A feature that infers relationships from code (links, receivers, dispatch): the first architect
   ruling writes the list of static assumptions it relies on, and QA tests only against that list.
