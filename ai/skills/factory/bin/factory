@@ -1972,6 +1972,11 @@ def cmd_launch(a):
                   "Use these skills; read each one in full before you start: " + ", ".join(where) + ".", ""]
     parts += ["---", "", "# Your brief", "", brief.read_text().strip(), ""]
     prompt = d / "prompts" / f"{tag}.md"
+    if prompt.exists():  # a relaunch: keep the earlier try's prompt, so a lost fix brief can be recovered
+        n = 1
+        while prompt.with_name(f"{tag}.try{n}.md").exists():
+            n += 1
+        shutil.copy2(prompt, prompt.with_name(f"{tag}.try{n}.md"))
     prompt.write_text("\n".join(parts))
     local_prompt = inbox / f"prompt-{a.lane}-{tag}.md"
     shutil.copy2(prompt, local_prompt)

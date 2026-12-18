@@ -58,6 +58,18 @@ More musts (SQL history fleet, December 16, 2026):
 - After a second finding in the same rule, the fix brief asks for the structural fallback, not
   the next pattern; prefix patches took three more rounds.
 
+From the Measure fleet (December 18, 2026):
+- A prompt change is an insertion only: the base prompt byte-identical plus one inserted block,
+  with a test that asserts it. A builder condensed 15 lines to save bytes, which would have
+  confounded the paid run.
+- A fix brief and its rulings go into the worktree under a fixed name (`.fleet/FIX-BRIEF.md`)
+  and every relaunch names that path; a relaunch once lost the fix list.
+- A new module reachable from a walked file goes on the await-guard list after checking it for
+  awaits; it failed twice.
+- A ruling that sets a budget is checked against the mandatory part on a real dry plan first, and
+  an upper bound that depends on another repo's change is marked "if that change works".
+- Test fixture ceilings get real headroom, never a value that just fits today's number.
+
 Feature-specific musts (call links fleet, December 17-18, 2026):
 - A feature that infers relationships from code (links, receivers, dispatch): the first architect
   ruling writes the list of static assumptions it relies on, and QA tests only against that list.

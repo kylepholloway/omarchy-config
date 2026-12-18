@@ -139,6 +139,16 @@ While held, start Codex QA on every new head, and batch the Claude briefs so eac
 one Claude launch on one stage; the call links fleet lost several check-ins before review,
 architect and Security (December 18, 2026). Log each refusal so Dispatch sees you're held.
 
+After `factory update`, run the typecheck on the merged head before launching any review: a
+textually clean base merge once called a function whose signature the lane had just changed.
+
+Before a builder's first launch on a fenced file, grep every role, version and hash pin in the
+fence and ask Dispatch once; a builder once stopped three times, one pin at a time.
+
+A paid run measures one change. Stage merges so each paid pair changes one thing, or keep a
+same-sample replay ready, and name the change in the run plan. And don't let the last lane's merge
+close the work while a paid report and its follow-up decision are still open: ask Dispatch first.
+
 A merge conflict that is only version bumps or goldens is yours to resolve, not a builder's: fix
 it, run the version guard and the full suite, and commit. Codex builders were slower and left
 goldens stale; `fixtures --update` misses goldens outside run-fixtures, so grep for them.
