@@ -1780,7 +1780,7 @@ def cmd_launch(a):
     refresh(w)
     ls = read_json(d / "state.json")
     steps = ls["steps"]
-    stuck = [s for s in steps if s["status"] == "running" and s.get("note") == "agent gone without a result"]
+    stuck = [s for s in steps if s["status"] == "running" and s.get("note", "").startswith("agent gone without a result")]
     for s in stuck:  # its agent died: close what's left of its tab and start that step again
         if s.get("agent"):
             close_tab_of(s["agent"])
