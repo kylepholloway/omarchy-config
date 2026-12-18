@@ -26,6 +26,13 @@ review = true
 skills = ["engineering-standards"]
 
 [[steps]]
+id = "architect"   # high-size bugfixes only (bug squash lesson, December 18, 2026)
+role = "architect"
+review = true
+min_size = "high"
+skills = ["engineering-standards"]
+
+[[steps]]
 id = "security"
 role = "security"
 review = true

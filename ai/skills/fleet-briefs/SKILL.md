@@ -58,6 +58,11 @@ More musts (SQL history fleet, December 16, 2026):
 - After a second finding in the same rule, the fix brief asks for the structural fallback, not
   the next pattern; prefix patches took three more rounds.
 
+From the bug squash fleet (December 18, 2026):
+- A lane with a measured goal names the before and after number on real input; sql-dml-unflag
+  built a change that measured 55 of 145 before and after, a no-op.
+- A version-bump brief names the sidecar goldens that store the version, not only run-fixtures.
+
 From the Measure fleet (December 18, 2026):
 - A prompt change is an insertion only: the base prompt byte-identical plus one inserted block,
   with a test that asserts it. A builder condensed 15 lines to save bytes, which would have
