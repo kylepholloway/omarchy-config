@@ -2976,6 +2976,22 @@ def cmd_log(a):
     log(w, " ".join(a.text))
 
 
+def cmd_drop(a):
+    """Drop a lane: parked out of the work for good (it holds no slot and close skips it)."""
+    w = find_work(a.work)
+    f = w / "lanes" / a.lane / "state.json"
+    if not f.exists():
+        die(f"no lane {a.lane!r}")
+    ls = read_json(f)
+    if ls.get("ship", {}) and (ls.get("ship") or {}).get("status") == "merged":
+        die(f"lane {a.lane!r} already merged")
+    why = " ".join(a.reason)
+    ls["dropped"] = why
+    write_json(f, ls)
+    log(w, f"lane {a.lane} dropped ({why})")
+    print(f"dropped lane {a.lane}")
+
+
 def main():
     ap = argparse.ArgumentParser(prog="factory", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -3023,6 +3039,7 @@ def main():
     s = sub.add_parser("gate-record", help="record a pre-push gate run on another machine, from its log")
     s.add_argument("work"); s.add_argument("lane"); s.add_argument("log"); s.add_argument("--machine", default="vm-ai")
     s.set_defaults(f=cmd_gate_record)
+    s = sub.add_parser("drop", help="drop a lane for good, with the reason"); s.add_argument("work"); s.add_argument("lane"); s.add_argument("reason", nargs="+"); s.set_defaults(f=cmd_drop)
     s = sub.add_parser("dismiss"); s.add_argument("work"); s.add_argument("id"); s.set_defaults(f=cmd_dismiss)
     s = sub.add_parser("log"); s.add_argument("work"); s.add_argument("text", nargs="+"); s.set_defaults(f=cmd_log)
     s = sub.add_parser("add-lane"); s.add_argument("work"); s.add_argument("lane")
