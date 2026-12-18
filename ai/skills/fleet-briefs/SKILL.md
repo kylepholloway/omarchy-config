@@ -45,6 +45,19 @@ Name the hidden costs up front (Catalog fleet, December 13-14, 2026):
 - A change that needs a running worker replaced: brief the hold from the start, and never put a
   cutover runbook in a product PR.
 
+Feature-specific musts (call links fleet, December 17-18, 2026):
+- A feature that infers relationships from code (links, receivers, dispatch): the first architect
+  ruling writes the list of static assumptions it relies on, and QA tests only against that list.
+  "Reasonable links" with no list took eight QA rounds, each finding a new rewrite trick.
+- A new emission feature: name a hostile-input size probe (very long names, deep nesting) next
+  to the timing gate. Security found quadratic output (80.6 MB from a 47 KB file) only at the end.
+- A timing gate: name the aggregate. At least 10 rounds, rotating arm order, all arms each round,
+  the mean of per-round ratios, no round dropped. A 5-pair arithmetic mean hid a +10% slowdown.
+- "Every consumer filters X": list each reader (grep the table or type) in the brief, not as a
+  reviewer discovery. A third review round found one two rounds had missed.
+- A platform migration copied into another repo's fixtures: the brief says to apply the fixture
+  chain fresh before ship; the fixtures are a subset and CI caught what the local gate passed.
+
 A sweep ("no other file says X") is a claim to find, not a phrase: give example phrasings and
 ask the builder to grep the variants, across every place agent instructions live (the project
 file lists them). A phrase-only grep missed "You may run on either model".
@@ -140,3 +153,8 @@ every time.
   Reviewers stop on a dependency they can't read; on December 12, 2026 that cost three architect
   and review runs.
 - Every approval the brief cites is copied from the verdict line with its sha, never paraphrased.
+- Staged contract files bring their import closure: stage the whole `src/<dirs>` they import and
+  grep relative imports to prove it. A build blocked on two missing imported files (December 17).
+- Every API the brief names from another lane's message is checked against the file at the pinned
+  base, and every file the brief cites (results, earlier briefs, context) exists. A build blocked on
+  a misnamed export, and on December 18 a build ran four times with its brief file missing.

@@ -135,6 +135,13 @@ an even pace to the reset (models.toml [budget]). A pace hold blocks only Claude
 doing everything else in that check-in (carry, bridge, commit, ship, CI, and Codex builds, QA and
 Security), and launch the Claude step at the next check-in. A lane once sat an hour idle because
 its lead treated a pace hold as a full stop.
+While held, start Codex QA on every new head, and batch the Claude briefs so each window spends
+one Claude launch on one stage; the call links fleet lost several check-ins before review,
+architect and Security (December 18, 2026). Log each refusal so Dispatch sees you're held.
+
+A merge conflict that is only version bumps or goldens is yours to resolve, not a builder's: fix
+it, run the version guard and the full suite, and commit. Codex builders were slower and left
+goldens stale; `fixtures --update` misses goldens outside run-fixtures, so grep for them.
 
 When Dispatch asks for low Codex effort to save budget, pass `--effort low` to `factory launch`
 for small fix rounds and re-reviews; without it, effort follows the lane's difficulty table
