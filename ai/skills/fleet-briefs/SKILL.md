@@ -63,6 +63,13 @@ From the bug squash fleet (December 18, 2026):
   built a change that measured 55 of 145 before and after, a no-op.
 - A version-bump brief names the sidecar goldens that store the version, not only run-fixtures.
 
+From the lab fleet (December 18, 2026):
+- Reference data used to grade something (a cheat sheet, a golden set) is cross-checked before
+  it's used, and a verdict prompt lets the checker answer "both" or "neither", not only pick a side.
+- A brief that checks a format against real output gets one real sample first: a hand-built regex
+  never matched the real promptHash.
+- A file-list claim ("five files drifted") is checked against the manifest, not memory.
+
 From the Proof and Reach fleet (December 18, 2026):
 - A rule that reads customer source gets a per-file work budget from its first build, and its
   brief names hostile-shape probes for Claude review and Security (not Codex QA).
