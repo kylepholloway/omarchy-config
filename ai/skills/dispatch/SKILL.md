@@ -40,6 +40,8 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
      (override with `builds_with` on the lane when there's a reason; say it).
      Codex builders have no Docker and no network: a lane that needs a container, a local
      Supabase or Temporal workflow tests builds with `claude` (its peer review then runs on Codex).
+   - **Ownership:** before splitting lanes, check which repo owns what changes: migrations and
+     schema belong to the repo that owns the database (in Archway, platform), never a consumer.
    - **Contracts:** every interface two lanes share (an API shape, a table, an event). Name its
      owner lane. Dependent lanes list it in `after`.
    - **Order:** `after` on each lane. Contracts first, then what depends on them.

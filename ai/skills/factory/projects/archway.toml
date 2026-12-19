@@ -57,10 +57,17 @@ preview = { vercel = "archway-platform", bypass_env = "VERCEL_BYPASS_PLATFORM" }
 # Node: gate each repo on its CI's Node, never vm-ai's login Node 26: workflows and platform 22,
 # extractors 24 (its tests use --test-isolation=none). Put that Node first on PATH for prepush.
 # Formatting gates must not see factory scratch: keep .fleet/ and .factory/ out of format:check.
+# Platform staging merges APPLY MIGRATIONS BY THEMSELVES (Supabase GitHub integration, supabase/config.toml).
+# A lane whose migration needs a drain or a worker switch holds its merge; briefs never say "applied by hand".
+# Platform owns the engine schema: column renames and engine tables are platform lanes, never workflows lanes
+# (rename fleet, December 19, 2026).
 
 [repos.workflows]
 path = "archway-workflows"
 base = "staging"                 # merging builds the worker and deploys it to staging
+# Two workers run workflows code on staging: the old engine's pipeline worker (runners) and the new engine's
+# engine-worker (Railway Engine/Staging, from December 19, 2026; it was a hand-run process on vm-ai before).
+# A cutover or drain brief names every worker that runs the changed code (rename fleet lesson).
 merge = "lead"
 gate = "ci"
 setup = ["pnpm install --frozen-lockfile", "pnpm build"]
