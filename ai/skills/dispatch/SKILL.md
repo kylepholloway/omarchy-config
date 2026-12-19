@@ -43,6 +43,9 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
    - **Contracts:** every interface two lanes share (an API shape, a table, an event). Name its
      owner lane. Dependent lanes list it in `after`.
    - **Order:** `after` on each lane. Contracts first, then what depends on them.
+   - **Merge rights:** name any repo whose base deploys production (Archway marketing is
+     `merge = "kyle"`) in Risks and in the Security brief, so no lane reads "merge when green" as
+     covering it.
    - **Done means:** checkable statements. **Kyle decides:** only real choices, each with your
      recommendation. **Risks:** what could go wrong and how you'd notice, and any retired system
      whose docs still read as current. A change to rules or agent instructions: "Done means"
