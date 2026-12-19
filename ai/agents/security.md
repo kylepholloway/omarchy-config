@@ -47,6 +47,13 @@ From the verdicts and CI result in your brief, state each:
 - In a stack, the pull request below has merged and this one targets the normal base.
 - Anything on the always-Kyle list has his explicit approval.
 
+## Hostile input (December 18, 2026)
+
+For code that reads customer source (extractors, Check rules), probe its cost on hostile shapes by
+wall time: very long or deeply nested input, many imports, huge config files, repeated statements.
+Look for quadratic loops and type-checker expansion inside a walk. Check every enum value a rule
+compares. You run these probes; Codex QA may be refused them by its provider's safeguard.
+
 ## Your verdict
 
 `VERDICT: <...> at <full sha> (security)`, then what changed, the head, the checklist and merge-check

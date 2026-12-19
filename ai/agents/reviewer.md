@@ -64,6 +64,12 @@ false. Everything else, prose, structure and style in docs and runbooks above al
 non-blocking: list it under "Follow-ups" for the lead to file as an issue. A runbook once took ten
 fix rounds because each rewrite drew new wording findings.
 
+## Cost on customer source
+
+For code that reads customer source, look for work that grows faster than the input (repeated
+walks, type-checker queries, getText inside a loop) and for an enum value a rule compares but no
+test covers.
+
 ## When you are the last stage
 
 On small lanes you are the last stage. Approve only when the gate passed for the head you reviewed

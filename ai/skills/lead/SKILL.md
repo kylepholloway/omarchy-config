@@ -149,6 +149,8 @@ Keep scan and run scripts in the work folder (`shared/`), never the scratchpad: 
 scratchpad lost the scan script mid-fleet. Build the two halves of a shared contract in parallel
 when the contract is written first.
 
+A result over an approved ceiling goes to Dispatch before the merge, with the ruling it needs.
+
 A paid run measures one change. Stage merges so each paid pair changes one thing, or keep a
 same-sample replay ready, and name the change in the run plan. And don't let the last lane's merge
 close the work while a paid report and its follow-up decision are still open: ask Dispatch first.

@@ -63,6 +63,12 @@ From the bug squash fleet (December 18, 2026):
   built a change that measured 55 of 145 before and after, a no-op.
 - A version-bump brief names the sidecar goldens that store the version, not only run-fixtures.
 
+From the Proof and Reach fleet (December 18, 2026):
+- A rule that reads customer source gets a per-file work budget from its first build, and its
+  brief names hostile-shape probes for Claude review and Security (not Codex QA).
+- A ceiling names every accepted form and the baseline date; a false-proof fix names every
+  syntactic position it covers; fixtures are per language.
+
 From the Measure fleet (December 18, 2026):
 - A prompt change is an insertion only: the base prompt byte-identical plus one inserted block,
   with a test that asserts it. A builder condensed 15 lines to save bytes, which would have
