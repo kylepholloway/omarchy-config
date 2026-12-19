@@ -2798,11 +2798,21 @@ def cmd_lead(a):
             home = subprocess.run(["hc", "exec", "--on", machine, "--", "sh", "-c", "echo $HOME"], capture_output=True, text=True, timeout=60).stdout.strip()
             root = home + root[1:]
         # COPYFILE_DISABLE: macOS tar otherwise adds a ._<name> file per file (105 on one fleet).
-        tar = subprocess.run(["tar", "-C", str(w.parent), "-cf", "-", w.name], capture_output=True, timeout=60,
+        tar = subprocess.run(["tar", "-C", str(w.parent), "-czf", "-", w.name], capture_output=True, timeout=120,
                              env={**os.environ, "COPYFILE_DISABLE": "1"})
-        put = subprocess.run(["hc", "exec", "--on", machine, "-i", "--", "sh", "-c",
-                              f"mkdir -p ~/.factory/work/{w.parent.name} && tar -C ~/.factory/work/{w.parent.name} -xf -"],
-                             input=tar.stdout, capture_output=True, timeout=120)
+        # hc pipes at most 8 MB per call: send the archive in 7 MB parts, then unpack it there.
+        part, blob, dest = 7 * 1024 * 1024, tar.stdout, f"~/.factory/work/{w.parent.name}"
+        stage = f"$HOME/.factory/.copy-{w.name}.tgz"
+        put = subprocess.run(["hc", "exec", "--on", machine, "--", "sh", "-c", f"mkdir -p {dest} && : > {stage}"],
+                             capture_output=True, timeout=60)
+        for i in range(0, len(blob), part):
+            if put.returncode:
+                break
+            put = subprocess.run(["hc", "exec", "--on", machine, "-i", "--", "sh", "-c", f"cat >> {stage}"],
+                                 input=blob[i:i + part], capture_output=True, timeout=120)
+        if not put.returncode:
+            put = subprocess.run(["hc", "exec", "--on", machine, "--", "sh", "-c",
+                                  f"tar -C {dest} -xzf {stage} && rm -f {stage}"], capture_output=True, timeout=120)
         if put.returncode:
             die(f"couldn't copy the work folder to {machine}: {put.stderr.decode().strip()}")
         # The lead reads its work folder and worktrees all day; outside its working directory each
