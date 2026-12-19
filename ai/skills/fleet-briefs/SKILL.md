@@ -209,3 +209,11 @@ every time.
 - Every API the brief names from another lane's message is checked against the file at the pinned
   base, and every file the brief cites (results, earlier briefs, context) exists. A build blocked on
   a misnamed export, and on December 18 a build ran four times with its brief file missing.
+
+## From the dependency cleanup fleet (December 18, 2026)
+
+- A dependency lane: prefetch the target versions into the worktree before the builder starts
+  (it has no network on Codex), or it can't run its gate.
+- Check a plan's stated cause against the base branch before briefing. The plan said a Dependabot
+  group was missing; it existed and was being skipped.
+
