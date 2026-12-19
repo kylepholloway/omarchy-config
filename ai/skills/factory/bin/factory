@@ -664,7 +664,11 @@ def next_action(st, fl):
             return "two fix rounds failed: ask the debugger first (factory launch --step debug), then brief the builder with its findings"
         if st["round"] >= fl.get("max_fix_rounds", 3):
             if any(s["id"] == "ruling" and s["status"] == "approved" for s in steps):
-                return "ruling given: read it; apply it in a fix round (launch build), re-scope, or ask Kyle"
+                if st["round"] > fl.get("max_fix_rounds", 3):
+                    return ("past the cap with a ruling already applied: no more fix rounds. File the open "
+                            "findings as a follow-up issue and ship if none is security, contract, a test that "
+                            "cannot fail or a false statement; else re-scope or ask Dispatch (factory ask)")
+                return "ruling given: read it; apply it in ONE fix round (launch build), re-scope, or ask Kyle"
             return "past the fix-round limit: ask the architect for a ruling (factory launch --step ruling)"
         return f"fix round {st['round'] + 1}: launch build with the verdicts in the brief"
     if st.get("queued"):

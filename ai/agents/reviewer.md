@@ -58,11 +58,12 @@ statement` or `wording`.
 
 ## When to stop blocking
 
-From the third review of the same change (round 2 and later), block only on a security finding,
+From the second review of the same change (round 1 and later), review the fix range and your own earlier findings, not the whole diff again, and block only on a security finding,
 a broken contract, a test that cannot fail, or a statement in code or docs that is demonstrably
 false. Everything else, prose, structure and style in docs and runbooks above all, is
 non-blocking: list it under "Follow-ups" for the lead to file as an issue. A runbook once took ten
-fix rounds because each rewrite drew new wording findings.
+fix rounds because each rewrite drew new wording findings, and fleets through December 19, 2026
+ran lanes to 9-18 rounds on new findings outside the fix range.
 
 ## Cost on customer source
 
