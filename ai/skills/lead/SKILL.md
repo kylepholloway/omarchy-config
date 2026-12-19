@@ -63,6 +63,8 @@ turn while lanes run, `CronList` must show your check-in. Then, at each check-in
      mis-priced bound.
    - **debug:** two fix rounds failed. `--step debug` asks the debugger for the root cause.
    - **ruling:** past the fix-round limit. `--step ruling`; then apply it, re-scope, or ask Kyle.
+     `--step ruling` runs on the other model from the builder; for an Opus review of a Claude
+     build, pass `--model claude`.
    - **blocked:** read the result; answer `Needs lead:` yourself if you can, or ask Kyle.
    - **"factory ship" before Security, and after it:** `$F ship <work> <lane>`. See below.
 3. Before a lane starts, check its `after`: contracts written to `contracts/<id>.md` and

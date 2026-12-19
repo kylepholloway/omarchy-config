@@ -63,6 +63,14 @@ From the bug squash fleet (December 18, 2026):
   built a change that measured 55 of 145 before and after, a no-op.
 - A version-bump brief names the sidecar goldens that store the version, not only run-fixtures.
 
+From the Jev spike fleet (December 18, 2026):
+- A probe or eval brief defines "match" and "unknown" before the first run, and every result
+  sits beside the total on the files all arms share. Arms scored on different files don't compare.
+- A headline number is split by class (here direct, helper and activity calls) before anyone
+  quotes it; a gain that comes from one class is reported as that class's gain.
+- Commit what someone else will run before handing it over, and stage the next lane's context
+  from git: a merged lane's .fleet/context is gone.
+
 From the lab fleet (December 18, 2026):
 - Reference data used to grade something (a cheat sheet, a golden set) is cross-checked before
   it's used, and a verdict prompt lets the checker answer "both" or "neither", not only pick a side.
