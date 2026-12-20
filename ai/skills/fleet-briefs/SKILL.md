@@ -223,3 +223,7 @@ every time.
 - Keep rules: when a brief points at a contract or map file, name the whole file, not a list of its sections. A builder renamed terms a section the brief left out said to keep, and QA missed it.
 - Cutovers: a cutover or drain brief names every worker that runs the changed code, and how each one is deployed. The rename plan assumed a staging push redeployed every worker; the extraction worker was a separate process.
 - Migrations: platform staging merges apply migrations by themselves. Never write "applied by hand" in a brief; a migration that needs a drain holds its merge until the drain is done.
+
+## From the jev-measure fleet (December 19, 2026)
+
+- A brief about a scan names the exact commit of every repo that scan read, and supplies those checkouts. Never "the repo" or the base branch: a diagnosis against the wrong commit wastes a run.
