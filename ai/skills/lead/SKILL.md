@@ -91,6 +91,17 @@ Agents can't run these; you do, and you refuse to go on when one fails.
   `flock ~/.factory/heavy.lock <command>`, and tell builders to do the same: with five fleets
   running, vm-ai (15 GB, 6 cores) ran out of memory and a test was killed (December 16).
   Timing measured while other suites run isn't trustworthy anyway.
+- **The local gate is the trust check; GitHub CI is light** (Kyle, December 21, 2026: Actions
+  hit its spending limit at about $500 a month). PRs into staging, and extractors PRs into
+  main, run only build, typecheck, lint and guards on GitHub. The full suite runs on GitHub
+  only on staging-to-main promotions and the extractors release PR. So the full suite you run
+  before pushing is what proves the lane. In workflows, a lane that touches storage, migrations'
+  contract or the Temporal activities the contract suite exercises also runs that suite locally
+  (`flock ~/.factory/heavy.lock`, one at a time: fixed ports) and records it in the PR body.
+- **Push as rarely as you can.** Every push spends Actions minutes. Finish every fix round and
+  re-review locally; push once when only Security is left, and once more only for Security's
+  fixes. Never push to show a reviewer work in progress, and never push a one-line fix on its
+  own while another fix is pending. Never close and reopen a PR to rerun CI without a reason.
 - **Never pipe a gate into `tail` or `head` before `&&`.** Redirect to a log and check the exit
   code (a piped `&&` once opened a PR with a failing test).
 - **CI green before Security, and the body refreshed.** When only Security is left, `factory
