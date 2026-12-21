@@ -231,3 +231,7 @@ every time.
 When a brief depends on another repo's behavior, put every file on that repo's request path in
 `.fleet/context/` on the first launch, not only its config: a builder asked twice for the gateway's
 files (catalog-finish, December 2026).
+
+## From the measure-stage fleet (December 21, 2026)
+
+- A docs lane that describes behavior a sibling code lane changes goes `after` that code lane, or owns all the prose for both. Otherwise the docs describe something not yet merged and the two lanes conflict on the same files.

@@ -26,10 +26,12 @@ When an agent blocks (a permission prompt, a question), hc types `<hc>... is blo
 its screen and unblock it, or ask Kyle. The hourly check-in below is the backstop for anything
 these miss. Claude Code fires a recurring cron up to half its period late (a 30-minute one up to
 15 minutes), and only while you're idle, so never count on its exact minute.
+Builder and reviewer terminals often exit with 129 or signal 1 right after writing their DONE or
+verdict file. That is harmless: judge the run by its result file and the tree, never the exit code.
 
 ## Every check-in
 
-Wake every 60 minutes while lanes run (Kyle, December 16, 2026: save the Claude week). **First thing in the session, schedule it** with
+Wake every 60 minutes while lanes run (Kyle, December 16, 2026: save the Claude week), unless Dispatch's start message sets another cadence; then use that. **First thing in the session, schedule it** with
 CronCreate (`7 * * * *`, running `$F status <work> --changes` and this skill's next actions).
 Saying "I'll check back at 09:25" schedules nothing: a session with no cron never wakes once its
 turn ends (the first measurement lead sat idle that way on December 3, 2026). Before you end a
@@ -55,7 +57,9 @@ turn while lanes run, `CronList` must show your check-in. Then, at each check-in
      stages that asked for changes, plus Security last.
    - **"approved an older head":** after a fix, decide each other stage: `$F carry <work> <lane>
      <step>` when the fix range left its lens alone (the tool refuses if it touched it), else
-     `--step <id>` to re-review. After a base merge, `$F bridge` (below).
+     `--step <id>` to re-review. After a base merge, `$F bridge` (below). If `$F launch` then says
+     "nothing to launch" because approvals are stale, run `$F launch <work> <lane> --step review
+     --brief <file>`.
    - **gate stop or size stop** (blocked at build): never let the builder tune a cap. Launch the
      architect (`--step ruling`) with the stop, its measurement and decomposition; ask for a
      ruling written as builder-ready instructions; then relaunch build with the ruling. Every
@@ -90,7 +94,8 @@ Agents can't run these; you do, and you refuse to go on when one fails.
   On the homelab, wrap every full suite, performance or timing run and big corpus job in
   `flock ~/.factory/heavy.lock <command>`, and tell builders to do the same: with five fleets
   running, vm-ai (15 GB, 6 cores) ran out of memory and a test was killed (December 16).
-  Timing measured while other suites run isn't trustworthy anyway.
+  Timing measured while other suites run isn't trustworthy anyway. A gate queued on the lock
+  behind other fleets can sit silent for 10 minutes or more: wait for it, and never start a second copy.
 - **The local gate is the trust check; GitHub CI is light** (Kyle, December 21, 2026: Actions
   hit its spending limit at about $500 a month). PRs into staging, and extractors PRs into
   main, run only build, typecheck, lint and guards on GitHub. The full suite runs on GitHub
