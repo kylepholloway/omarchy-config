@@ -234,4 +234,5 @@ files (catalog-finish, December 2026).
 
 ## From the measure-stage fleet (December 21, 2026)
 
+- Full-repo or corpus runs (an extraction of a whole product, a scan replay) run one at a time under `flock ~/.factory/heavy.lock`, never fanned out: on December 21 an architect started six Platform extractions at once (about 750 MB each) and vm-ai fell to 0.7 GB free with load 27. Say so in every brief that runs one.
 - A docs lane that describes behavior a sibling code lane changes goes `after` that code lane, or owns all the prose for both. Otherwise the docs describe something not yet merged and the two lanes conflict on the same files.
