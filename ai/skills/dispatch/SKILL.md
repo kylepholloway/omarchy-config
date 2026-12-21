@@ -27,7 +27,8 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
    - **Size:** `small` (under about 100 lines, one repo, nothing sensitive), `standard`
      (bigger, or what users can do or see changes), `high` (cross-repo, a shared contract, a
      big refactor or risky code). Auth, secrets, migrations, payments, CI and dependency
-     changes are at least `standard`. Set `size` per lane when lanes differ; stations above
+     changes are at least `standard`. A lane with a cross-repo contract or a migration is `high`
+     (`standard` skips the Architect, and Security then blocks; catalog-finish, December 2026). Set `size` per lane when lanes differ; stations above
      a lane's size are skipped. When in doubt, size up.
    - **Difficulty:** score each lane `easy`, `medium` or `hard` (`difficulty`). It decides the
      model per run: easy is Sonnet and Codex low effort, medium is Sonnet with Opus for Security

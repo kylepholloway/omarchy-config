@@ -227,3 +227,7 @@ every time.
 ## From the jev-measure fleet (December 19, 2026)
 
 - A brief about a scan names the exact commit of every repo that scan read, and supplies those checkouts. Never "the repo" or the base branch: a diagnosis against the wrong commit wastes a run.
+
+When a brief depends on another repo's behavior, put every file on that repo's request path in
+`.fleet/context/` on the first launch, not only its config: a builder asked twice for the gateway's
+files (catalog-finish, December 2026).

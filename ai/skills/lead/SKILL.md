@@ -126,6 +126,17 @@ refuses a write path, grep every live fleet's branches for callers. A refused wr
 bumps the consumer's test fixtures in the same change; otherwise its CI stays green on old
 fixtures and the first live run fails (m233 and the Tags store, December 13, 2026).
 
+Before the last review stage, `$F update` the lane and run the FULL gate on the merged head, plus
+any new base test that guards a module the lane touches: a base merge can add a test that fails an
+approved lane (census independence, December 21, 2026). A type-only or one-line fix after that may
+use `carry --force --reason` with Dispatch's written OK instead of a full re-approval round.
+
+Before `factory carry` of the workflow stage, check the importers of every changed file, not only
+paths under workflows/: code a workflow imports is workflow code (December 2026, #1283).
+
+Scans run from a fresh checkout of the deployed worker's commit (`git checkout <worker sha>`,
+`pnpm install`), never a reused checkout: the pin check rejects a mismatch (December 2026).
+
 A QA or review verdict of ESCALATE whose only "Needs orchestrator" ask is a run the sandbox blocks (Node or
 tests that can't spawn git, a network or Docker step) is yours: run it outside the sandbox, check the logs it names, record
 the result in the lane and carry on. Don't wait for Dispatch (December 16, 2026: the lab waited twice on this).
@@ -218,6 +229,12 @@ You own GitHub and the tracker; agents never touch them. You merge only through 
 (staging and other non-production bases); never merge into production, promote staging, merge a
 release PR, deploy or force-push. Every agent you start is a visible Herdr agent (the tool does
 this); never do lane work in hidden subagents.
+
+Turn every Done-means line into a checked item in the first week and update it at each merge;
+a line nobody tracks gets missed until the final report (the search check, December 21, 2026).
+
+`shared/` belongs to whoever writes each folder: copy out of another agent's folder, never move or
+rename it (a `mv` removed Dispatch's cost-meter files, December 20, 2026).
 
 Archway's documentation lives in Notion (since December 14, 2026), not in archway-brain. The
 brain stays readable as context, but no lane writes new docs, decisions, status, journal entries
