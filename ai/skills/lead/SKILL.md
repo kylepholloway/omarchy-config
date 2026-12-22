@@ -153,6 +153,14 @@ paths under workflows/: code a workflow imports is workflow code (December 2026,
 Scans run from a fresh checkout of the deployed worker's commit (`git checkout <worker sha>`,
 `pnpm install`), never a reused checkout: the pin check rejects a mismatch (December 2026).
 
+When a lane loses its base twice in a row (other fleets keep merging into the same files while a
+full gate runs), ask Dispatch for a short merge hold on that repo's staging instead of a third loop.
+Placement's Assign lost four bases in six hours on December 21, 2026; a 90-minute hold landed it.
+
+Release PRs (release-please) are squash-merged, never with a merge commit: the release preflight
+rejects a merge commit. A release PR the bot pushed shows BLOCKED with no checks; close and reopen it
+once to start CI (December 21, 2026).
+
 A QA or review verdict of ESCALATE whose only "Needs orchestrator" ask is a run the sandbox blocks (Node or
 tests that can't spawn git, a network or Docker step) is yours: run it outside the sandbox, check the logs it names, record
 the result in the lane and carry on. Don't wait for Dispatch (December 16, 2026: the lab waited twice on this).

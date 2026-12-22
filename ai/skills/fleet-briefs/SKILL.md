@@ -236,3 +236,12 @@ files (catalog-finish, December 2026).
 
 - Full-repo or corpus runs (an extraction of a whole product, a scan replay) run one at a time under `flock ~/.factory/heavy.lock`, never fanned out: on December 21 an architect started six Platform extractions at once (about 750 MB each) and vm-ai fell to 0.7 GB free with load 27. Say so in every brief that runs one.
 - A docs lane that describes behavior a sibling code lane changes goes `after` that code lane, or owns all the prose for both. Otherwise the docs describe something not yet merged and the two lanes conflict on the same files.
+
+## From the December 21 to 22, 2026 fleets (platform, Placement, Mapping, extraction)
+
+- Throwaway containers: every brief that starts a database or service container says `docker run --rm`, `docker rm -f -v`, `docker compose down -v` or `supabase stop --no-backup`, with a trap on exit. A test helper that used plain `docker rm -f` left one anonymous volume per run; 318 of them (about 20 GB) filled vm-ai to 87% in a day.
+- Secret scanning: the build brief runs gitleaks on the PR's commit range before the first push. Made-up key fixtures in tests trip it; mark them with a `.gitleaksignore` fingerprint (it does not survive a squash, so note it in the PR body).
+- Generated review files (sheets, samples, proof logs) go to the fleet's `shared/` folder, never only to the lane worktree: the factory removes the worktree on merge, and a 100-row review sheet was lost that way.
+- Write briefs with quoted heredocs (`<<'EOF'`) so `$` and backticks in the brief are not expanded by the shell.
+- A lane that calls a model through the gateway names the admission policy file it must satisfy, in the brief.
+- Stacked lanes: when a lane's base squash-merges, rebuild the lane onto the new base before the next review; do not carry approvals across a squash without the factory's carry check.
