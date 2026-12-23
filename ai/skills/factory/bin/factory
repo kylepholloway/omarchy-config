@@ -1111,6 +1111,49 @@ def cmd_worktree(a):
         print(f"context: {path / '.fleet' / 'context'} ({len(copied)} files)")
 
 
+class heavy_lock:
+    """One full suite at a time on a machine that keeps ~/.factory/heavy.lock (vm-ai). Two pre-push
+    gates and a third suite ran at once there on December 22 and filled memory and swap; ship
+    hadn't taken the lock the leads' own suites used. Waits for the lock, then for 2 GB of memory."""
+
+    def __init__(self, w, lane):
+        self.w, self.lane, self.f = w, lane, None
+
+    def __enter__(self):
+        path = HOME / "heavy.lock"
+        if not path.exists():
+            return self  # a machine without the lock (the Mac) runs as before
+        import fcntl
+        self.f = open(path, "a")
+        try:
+            fcntl.flock(self.f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log(self.w, f"{self.lane}: pre-push gate waiting for heavy.lock")
+            print("waiting for heavy.lock (another full suite is running)", flush=True)
+            fcntl.flock(self.f, fcntl.LOCK_EX)
+        for _ in range(60):  # up to 30 minutes for memory to come back
+            if available_mb() >= 2048:
+                break
+            print(f"waiting for memory: {available_mb()} MB available, need 2048", flush=True)
+            time.sleep(30)
+        return self
+
+    def __exit__(self, *exc):
+        if self.f:
+            self.f.close()  # closing releases the lock
+        return False
+
+
+def available_mb():
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) // 1024
+    except OSError:
+        pass
+    return 1 << 20  # no /proc (macOS): don't wait
+
+
 def run_gate(w, d, cmds, cwd, tag):
     """Run gate or setup commands one by one, each into its own log; stop at the first failure.
     Never through a pipe: the exit code is the command's own (a `| tail` once hid a failure)."""
@@ -1292,7 +1335,8 @@ def prepush(w, d, ls, repo, wt, full):
             if (Path(wt) / name).exists():
                 shutil.move(str(Path(wt) / name), str(aside / name))
                 moved.append(name)
-        run_gate(w, d, cmds, wt, f"prepush-{full[:9]}")
+        with heavy_lock(w, d.name):
+            run_gate(w, d, cmds, wt, f"prepush-{full[:9]}")
     finally:
         for name in moved:
             shutil.move(str(aside / name), str(Path(wt) / name))
