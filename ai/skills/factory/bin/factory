@@ -1895,12 +1895,8 @@ def cmd_launch(a):
     refresh(w)
     ls = read_json(d / "state.json")
     planned_builder = plan_lane(w, a.lane).get("builds_with")
-    if planned_builder:
-        if planned_builder not in OTHER:
-            die(f"invalid builds_with in plan.toml: {planned_builder!r}")
-        if planned_builder != ls.get("builds_with", ls["builder"]):
-            ls["builder"] = planned_builder
-        ls["builds_with"] = planned_builder
+    if planned_builder and planned_builder not in OTHER:
+        die(f"invalid builds_with in plan.toml: {planned_builder!r}")
     steps = ls["steps"]
     stuck = [s for s in steps if s["status"] == "running" and s.get("note", "").startswith("agent gone without a result")]
     for s in stuck:  # its agent died: close what's left of its tab and start that step again
@@ -1960,7 +1956,16 @@ def cmd_launch(a):
                 die(f"{a.lane}: Security runs after CI is green at the head and the PR body is refreshed: "
                     f"factory ship first (--force overrides)")
 
-    model = a.model or (ls["builder"] if a.same_model else step_model(step, ls["builder"]))
+    if planned_builder and step.get("role") == "builder":
+        # Legacy running lanes have no recorded plan choice; preserve their actual builder.
+        built = step["status"] != "waiting" or step.get("started") or "build" in ls.get("runs", [])
+        if (("builds_with" in ls and planned_builder != ls["builds_with"])
+                or ("builds_with" not in ls and not built)):
+            ls["builder"] = planned_builder
+        ls["builds_with"] = planned_builder
+
+    model = a.model or (ls["builder"] if a.same_model and step.get("role") != "security"
+                        else step_model(step, ls["builder"]))
     if model == "claude":
         used = claude_weekly_used()
         stop, pace = claude_budget()
@@ -1982,7 +1987,7 @@ def cmd_launch(a):
         # the step, in the log and in the PR body; it does not carry to the next round.
         step["same_model"] = a.same_model
         log(w, f"{a.lane}: {step['id']} runs on {model}, the builder's model, by Kyle's exception: {a.same_model}")
-    elif a.same_model:
+    elif a.same_model and model == ls["builder"]:
         step["same_model"] = a.same_model
         log(w, f"{a.lane}: {step['id']} model exception: {a.same_model}")
     else:
@@ -2328,13 +2333,7 @@ def sweep_tmp(work_name, protected=()):
         print(f"cleared {removed} stale temp folders")
 
 def cmd_close(a):
-    """Close out a finished work and leave it tidy. It checks first and refuses with everything
-    still missing: every lane's pull request merged on GitHub, no worktree with uncommitted
-    changes, lessons.md written. Then it cleans up: ends every agent the work started, removes
-    each lane's worktree, local branch and remote branch, removes base checkouts no open work
-    still uses, closes the work's tracker tickets, logs the summary and sends it with the lessons
-    to Dispatch, and ends the lead's own session last. Results, log.md and lessons.md stay in the
-    work folder."""
+    """Close finished work, preserving moved lanes and any lane unsafe to remove."""
     w = find_work(a.work)
     st = work_state(w)
     ref = f"{w.parent.name}/{w.name}"
@@ -2431,7 +2430,7 @@ def cmd_close(a):
             print(f"ended agent {addr}")
 
     # 3. Services the work left running: containers and a local Supabase.
-    stop_services(ref, {k: v for k, v in lanes.items() if k not in kept_lanes})
+    stop_services(ref, {k: v for k, v in lanes.items() if not (v.get("dropped") or "").startswith("moved to ")})
 
     # 4. Git: worktree, local branch, remote branch.
     for lane, ls in lanes.items():
@@ -2491,11 +2490,17 @@ def cmd_close(a):
 
     # 7. Send it forward, mark it closed, and end the lead last.
     log(w, f"done: {summary}")
-    log(w, "closed: agents ended, worktrees and branches removed, tickets closed")
+    kept = ", ".join(f"{lane} (PR #{lanes[lane]['ship']['pr']})"
+                     if (lanes[lane].get("ship") or {}).get("pr") else f"{lane} (no recorded PR)"
+                     for lane in sorted(kept_lanes))
+    cleanup = "agents ended, eligible worktrees and branches removed, tickets closed"
+    if kept:
+        cleanup += f"; kept lanes and PRs: {kept}"
+    log(w, f"closed: {cleanup}")
     # The note reaches the dispatcher across machines while its terminal lives, but that terminal
     # is gone after a Mac restart or a closed tab (hc send then fails). Then the close waits in
     # factory board's inbox (the Mac's board pulls it from this machine), and Herdr relays it.
-    reached = tell_dispatcher(st, f"factory: {ref} closed. {summary} Lessons: {lessons} (on {HOST}).")
+    reached = tell_dispatcher(st, f"factory: {ref} closed. {summary} Cleanup: {cleanup}. Lessons: {lessons} (on {HOST}).")
     st.update(status="closed", closed=now(), summary=summary, reported=reached)
     write_json(w / "state.json", st)
     if not reached:

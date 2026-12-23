@@ -189,6 +189,67 @@ class FactoryTests(unittest.TestCase):
         self.assertEqual(step["model"], "claude")
         self.assertEqual(step["same_model"], "Kyle: recorded reason")
 
+    def test_review_preserves_legacy_builder_override(self):
+        ls = self.make_lane("codex")
+        ls.pop("builds_with")
+        ls["builder"] = "claude"
+        next(s for s in ls["steps"] if s["id"] == "build")["status"] = "approved"
+        self.save(ls)
+        (self.w / "plan.toml").write_text('[[lanes]]\nid = "lane"\nbuilds_with = "codex"\n')
+        ls = self.launch("review")
+        self.assertEqual(ls["builder"], "claude")
+        self.assertEqual(next(s for s in ls["steps"] if s["id"] == "review")["model"], "codex")
+
+    def test_ruling_and_debug_preserve_actual_builder(self):
+        for station in ("ruling", "debug"):
+            with self.subTest(station=station):
+                ls = self.make_lane("codex")
+                ls.pop("builds_with")
+                ls["builder"] = "claude"
+                next(s for s in ls["steps"] if s["id"] == "build")["status"] = "approved"
+                self.save(ls)
+                (self.w / "plan.toml").write_text('[[lanes]]\nid = "lane"\nbuilds_with = "codex"\n')
+                ls = self.launch(station)
+                self.assertEqual(ls["builder"], "claude")
+                self.assertEqual(next(s for s in ls["steps"] if s["id"] == station)["model"], "codex")
+
+    def test_review_preserves_builder_after_plan_edit(self):
+        ls = self.make_lane("codex")
+        next(s for s in ls["steps"] if s["id"] == "build")["status"] = "approved"
+        self.save(ls)
+        (self.w / "plan.toml").write_text('[[lanes]]\nid = "lane"\nbuilds_with = "claude"\n')
+        ls = self.launch("review")
+        self.assertEqual(ls["builder"], "codex")
+        self.assertEqual(next(s for s in ls["steps"] if s["id"] == "review")["model"], "claude")
+        next(s for s in ls["steps"] if s["id"] == "review")["status"] = "changes"
+        self.save(ls)
+        self.assertEqual(self.launch()["builder"], "claude")
+
+    def test_legacy_fix_build_records_plan_without_replacing_builder(self):
+        ls = self.make_lane("codex")
+        ls.pop("builds_with")
+        ls["builder"] = "claude"
+        next(s for s in ls["steps"] if s["id"] == "build")["status"] = "approved"
+        next(s for s in ls["steps"] if s["id"] == "review")["status"] = "changes"
+        self.save(ls)
+        (self.w / "plan.toml").write_text('[[lanes]]\nid = "lane"\nbuilds_with = "codex"\n')
+        ls = self.launch()
+        self.assertEqual(ls["builder"], "claude")
+        self.assertEqual(ls["builds_with"], "codex")
+
+    def test_security_same_model_alone_keeps_claude(self):
+        ls = self.make_lane("codex")
+        ls["ship"] = {"ci": "green", "head": ls["head"]}
+        self.save(ls)
+        security = next(s for s in self.launch("security", reason="Kyle: exception")["steps"] if s["id"] == "security")
+        self.assertEqual(security["model"], "claude")
+        self.assertNotIn("same_model", security)
+
+    def test_cross_model_peer_drops_unneeded_exception(self):
+        self.make_lane("codex")
+        step = next(s for s in self.launch("review", model="claude", reason="Kyle: exception")["steps"] if s["id"] == "review")
+        self.assertNotIn("same_model", step)
+
     def test_legacy_defaults_load_and_launch(self):
         ls = self.make_lane()
         ls.pop("builds_with", None)
@@ -290,8 +351,9 @@ class FactoryTests(unittest.TestCase):
         with patch.object(self.f, "gh_slug", return_value="test/repo"), \
              patch.object(self.f, "stop_services") as services, \
              patch.object(self.f, "remove_scratch"), patch.object(self.f, "sweep_tmp"), \
-             patch.object(self.f, "tell_dispatcher", return_value=True):
+             patch.object(self.f, "tell_dispatcher", return_value=True) as dispatch:
             self.f.cmd_close(argparse.Namespace(work="test/work", summary=["done"], force=force))
+        self.close_note = dispatch.call_args.args[1]
         return wt, bc, services
 
     def assert_lane_kept(self, wt, bc):
@@ -304,14 +366,18 @@ class FactoryTests(unittest.TestCase):
         wt, bc, services = self.close_lane("moved to other/fleet", merged=True)
         self.assert_lane_kept(wt, bc)
         self.assertEqual(services.call_args.args[1], {})
+        for message in (self.close_note, (self.w / "log.md").read_text()):
+            self.assertIn("lane (PR #1)", message)
+            self.assertNotIn("agents ended, worktrees and branches removed", message)
 
     def test_close_force_preserves_moved_lane_with_uncommitted_work(self):
         wt, bc, _ = self.close_lane("moved to other/fleet", dirty=True, force=True)
         self.assert_lane_kept(wt, bc)
 
     def test_close_preserves_other_dropped_unmerged_lane(self):
-        wt, bc, _ = self.close_lane("no longer needed")
+        wt, bc, services = self.close_lane("no longer needed")
         self.assert_lane_kept(wt, bc)
+        self.assertIn("lane", services.call_args.args[1])
 
     def test_close_preserves_other_dropped_dirty_merged_lane(self):
         wt, bc, _ = self.close_lane("no longer needed", merged=True, dirty=True)
@@ -329,7 +395,7 @@ class FactoryTests(unittest.TestCase):
             wt, bc, services = self.close_lane("no longer needed", merged=True, dirty=True)
         self.assertEqual((wt / "uncommitted").read_text(), "keep this\n")
         self.assert_lane_kept(wt, bc)
-        self.assertEqual(services.call_args.args[1], {})
+        self.assertIn("lane", services.call_args.args[1])
         self.assertEqual(self.f.work_state(self.w)["status"], "closed")
 
     def test_close_force_keeps_active_lane_when_status_fails(self):
@@ -344,7 +410,7 @@ class FactoryTests(unittest.TestCase):
             wt, bc, services = self.close_lane(None, merged=True, dirty=True, force=True)
         self.assertEqual((wt / "uncommitted").read_text(), "keep this\n")
         self.assert_lane_kept(wt, bc)
-        self.assertEqual(services.call_args.args[1], {})
+        self.assertIn("lane", services.call_args.args[1])
         self.assertEqual(self.f.work_state(self.w)["status"], "closed")
 
     def test_close_keeps_dropped_lane_after_github_timeout(self):
@@ -368,7 +434,7 @@ class FactoryTests(unittest.TestCase):
         with patch.object(self.f.subprocess, "run", side_effect=timeout), contextlib.redirect_stdout(output):
             wt, bc, services = self.close_lane("no longer needed", merged=True, force=True)
         self.assert_lane_kept(wt, bc)
-        self.assertEqual(services.call_args.args[1], {})
+        self.assertIn("lane", services.call_args.args[1])
         self.assertEqual(self.f.work_state(self.w)["status"], "closed")
         self.assertIn("kept dropped lane", output.getvalue())
 
