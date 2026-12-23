@@ -34,7 +34,8 @@ The lead (a Claude session) decides; this tool does the bookkeeping and the laun
 ~/.factory/work (FACTORY_HOME to move it). Library: this skill's folder, resolved through
 Skillshare's link back to the repo.
 Launch replaces {{head}} in briefs with the lane worktree's full HEAD sha. --same-model
-uses the builder's model unless --model is given; peer review requires Kyle's reason.
+uses the builder's model except Security, which keeps its own model, unless --model is given;
+peer review requires Kyle's reason.
 Close preserves moved lanes and other dropped lanes without proof of a clean, merged PR.
 Ship resets an older Security changes verdict to waiting after only factory base merges;
 Security must review the new head, including any merge conflict resolutions.
@@ -3224,7 +3225,7 @@ def main():
     s = sub.add_parser("launch"); s.add_argument("work"); s.add_argument("lane"); s.add_argument("--brief", required=True)
     s.add_argument("--step"); s.add_argument("--cwd"); s.add_argument("--model", choices=list(OTHER))
     s.add_argument("--force", action="store_true"); s.add_argument("--no-wait", action="store_true")
-    s.add_argument("--same-model", metavar="REASON", help="use the builder's model for this run (unless --model is set); peer review requires Kyle's reason")
+    s.add_argument("--same-model", metavar="REASON", help="use the builder's model for this run, except Security, which keeps its own model (unless --model is set); peer review requires Kyle's reason")
     s.add_argument("--effort", choices=["low", "medium", "high"], help="Codex only: this run's effort, overriding the difficulty table (to save budget on small fixes)")
     s.set_defaults(f=cmd_launch)
     s = sub.add_parser("board"); s.add_argument("--local", action="store_true"); s.set_defaults(f=cmd_board)

@@ -27,13 +27,14 @@ Roles are the agents in `ai/agents/` and shared skills in `ai/skills/` (Skillsha
 everywhere). A project's own knowledge stays in its repository; agents read it there.
 
 `add-lane --builds-with claude|codex` records the builder in `plan.toml` and lane state.
-Without it, the flow's default applies. Launch reads later edits to the lane's `builds_with`
-in the plan. An explicit `launch --model` still wins for that run and records who built it.
+Without it, the flow's default applies. The next build launch reads later edits to the lane's
+`builds_with` in the plan. An explicit `launch --model` still wins for that run and records who built it.
 
 Briefs may use `{{head}}`; launch fills every occurrence with the full `git rev-parse HEAD`
 from the lane worktree. `launch --same-model "<reason>"` selects the builder's model for
-that run, including QA. Existing commands with both `--model` and `--same-model` still work;
-`--model` wins. Peer review on the builder's model requires Kyle's recorded reason.
+that run, including QA, except Security, which keeps its own model. Existing commands with both
+`--model` and `--same-model` still work; `--model` wins. Peer review on the builder's model
+requires Kyle's recorded reason.
 
 `ship` resets Security from `changes` to `waiting` when its verdict names an older head
 and the first-parent path contains only factory base merges (`chore: merge <base> into
