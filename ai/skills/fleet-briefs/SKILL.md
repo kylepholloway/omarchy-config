@@ -239,7 +239,7 @@ files (catalog-finish, December 2026).
 
 ## From the December 21 to 22, 2026 fleets (platform, Placement, Mapping, extraction)
 
-- Throwaway containers: every brief that starts a database or service container says `docker run --rm`, `docker rm -f -v`, `docker compose down -v` or `supabase stop --no-backup`, with a trap on exit. A test helper that used plain `docker rm -f` left one anonymous volume per run; 318 of them (about 20 GB) filled vm-ai to 87% in a day.
+- Throwaway containers: every brief that starts a database or service container says `docker run --rm`, `docker rm -f -v`, `docker compose down -v` or `supabase stop --no-backup --project-id <throwaway id>`, with a trap on exit. A Supabase stop always names the throwaway stack's own `--project-id`, and the throwaway stack never uses the repo's own project id: on December 22, 2026 a cleanup trap ran `supabase stop --no-backup` from a worktree and deleted the shared local dev stack (`archway-platform`, port 54322) with its data. A test helper that used plain `docker rm -f` left one anonymous volume per run; 318 of them (about 20 GB) filled vm-ai to 87% in a day.
 - Secret scanning: the build brief runs gitleaks on the PR's commit range before the first push. Made-up key fixtures in tests trip it; mark them with a `.gitleaksignore` fingerprint (it does not survive a squash, so note it in the PR body).
 - Generated review files (sheets, samples, proof logs) go to the fleet's `shared/` folder, never only to the lane worktree: the factory removes the worktree on merge, and a 100-row review sheet was lost that way.
 - Write briefs with quoted heredocs (`<<'EOF'`) so `$` and backticks in the brief are not expanded by the shell.
