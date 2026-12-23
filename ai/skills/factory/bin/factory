@@ -1892,6 +1892,11 @@ def cmd_launch(a):
         # A blocked build (it asked the lead something) relaunches build in the same round; a plain
         # launch once skipped past it to the next waiting review.
         build_blocked = any(s["id"] == "build" and s["status"] == "blocked" for s in steps)
+        running = [s["id"] for s in steps if s["status"] == "running"]
+        # --force with a step still running and no --step meant "start that one again", but it
+        # launched the NEXT waiting step (twice on December 22). Refuse and ask for --step.
+        if a.force and not a.step and running:
+            die(f"{a.lane}: {running[0]} is still running; to start it again, pass --step {running[0]} --force")
         want = a.step or ("build" if changes or build_blocked else next((s["id"] for s in steps if s["status"] == "waiting"), None))
         if not want:
             die(f"{a.lane}: nothing to launch ({next_action(ls, fl)})")
