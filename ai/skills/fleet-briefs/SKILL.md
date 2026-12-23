@@ -17,6 +17,7 @@ evidence. These are the lessons the Archway fleet learned the hard way.
 - **Done means:** checkable statements; the tests or commands that must pass (the project's
   gate commands for this repo).
 - **Contracts:** the contract files it builds or reviews against, by path.
+- **Process inspection:** never run `ps` with full arguments or otherwise print full process command lines; they can contain API keys.
 - **Scope fence:** what not to touch (other lanes' files, shared modules owned elsewhere).
 
 ## Build
@@ -34,10 +35,17 @@ ruling case it can't meet, or an existing test expectation that would have to ch
 calls (which baseline a comparison uses, updating a probe's anchors when the code it points at
 moves) are its to make and say in its result; on #699 two builder runs stopped on exactly these.
 
+Every build brief for a project that uses change records gives the exact `Change record: <owner>/<repo>#<n>` line for PR_BODY.md, with the real owner, repo and record number filled in, never a blank or placeholder.
+
 Name the hidden costs up front (Catalog fleet, December 13-14, 2026):
 - A change to a function body: grep for tests that assert the whole body and name them.
 - A new engine migration ships its rollback script, `supabase/rollbacks/<same name>.sql`, not a
-  rollback note.
+  rollback note; renumber its rollback file whenever the migration is renumbered.
+- Code that reads GitHub or customer text: name a 200k-character hostile input test and timed tests on every multiplying loop, including deep paths and many co-authors.
+- Anything that bounds work says "exact or fail loudly": never silently truncate or change reported numbers. For layout or other algorithmic limits, measure adversarial shapes before choosing the limit.
+- Anything that spends model money names `org_scan_allowed` as the gate.
+- Run every test file that names the changed symbols, including consumer tests.
+- Briefs that run `next dev` require reverting its generated `AGENTS.md` nextjs-agent-rules block before committing.
 - A spend or guard change: the builder first lists the pieces it needs in other repos and stops
   if one repo alone can't make it safe. Check that a guard can be atomic with what it guards
   before deciding it.
@@ -112,6 +120,10 @@ Feature-specific musts (call links fleet, December 17-18, 2026):
 A sweep ("no other file says X") is a claim to find, not a phrase: give example phrasings and
 ask the builder to grep the variants, across every place agent instructions live (the project
 file lists them). A phrase-only grep missed "You may run on either model".
+
+- A screen spec starts with "for each screen, prove the data is produced by a normal scan" and states Kyle's scope.
+- Cross-repo specs name sibling-repo paths and stage the extractors' call-linking docs.
+- A mapping brief names the converter that writes each value before assigning its label.
 
 ## Paths in briefs
 
@@ -196,7 +208,7 @@ every time.
 
 - The station runs on the right model (the tool refuses a same-model review).
 - Its lane's `after` contracts and lanes are done.
-- You have the head sha you're asking about, from the last result.
+- Paste the head sha from `git rev-parse HEAD` in the lane worktree; never type it from memory.
 - Every cross-repo dependency the brief names (another lane's export, docs, migrations) is staged
   under `.fleet/context/<lane>-<sha>/` at a pinned revision, copied with
   `git -C <repo> show <sha>:<path>` into the same relative path (never flattened by filename:
@@ -207,7 +219,7 @@ every time.
 - Staged contract files bring their import closure: stage the whole `src/<dirs>` they import and
   grep relative imports to prove it. A build blocked on two missing imported files (December 17).
 - Every API the brief names from another lane's message is checked against the file at the pinned
-  base, and every file the brief cites (results, earlier briefs, context) exists. A build blocked on
+  base, and every file the brief names outside the repository checkout is copied into `.fleet/context/`; run `ls` on each staged path before launch. The launcher copies this lane's earlier results into `.fleet/context/results/`. A build blocked on
   a misnamed export, and on December 18 a build ran four times with its brief file missing.
 
 ## From the dependency cleanup fleet (December 18, 2026)
@@ -240,7 +252,7 @@ files (catalog-finish, December 2026).
 
 ## From the December 21 to 22, 2026 fleets (platform, Placement, Mapping, extraction)
 
-- Throwaway containers: every brief that starts a database or service container says `docker run --rm`, `docker rm -f -v`, `docker compose down -v` or `supabase stop --no-backup --project-id <throwaway id>`, with a trap on exit. A Supabase stop always names the throwaway stack's own `--project-id`, and the throwaway stack never uses the repo's own project id: on December 22, 2026 a cleanup trap ran `supabase stop --no-backup` from a worktree and deleted the shared local dev stack (`archway-platform`, port 54322) with its data. A test helper that used plain `docker rm -f` left one anonymous volume per run; 318 of them (about 20 GB) filled vm-ai to 87% in a day.
+- Throwaway containers: every brief that starts a database or service container says `docker run --rm`, `docker rm -f -v`, `docker compose down -v` or `supabase stop --no-backup --project-id <throwaway id>`, with a trap on exit. A Supabase stop always names the throwaway stack's own `--project-id`, and its project id is verified before setting the cleanup trap; the throwaway stack never uses the repo's own project id: on December 22, 2026 a cleanup trap ran `supabase stop --no-backup` from a worktree and deleted the shared local dev stack (`archway-platform`, port 54322) with its data. A test helper that used plain `docker rm -f` left one anonymous volume per run; 318 of them (about 20 GB) filled vm-ai to 87% in a day.
 - Secret scanning: the build brief runs gitleaks on the PR's commit range before the first push. Made-up key fixtures in tests trip it; mark them with a `.gitleaksignore` fingerprint (it does not survive a squash, so note it in the PR body).
 - Generated review files (sheets, samples, proof logs) go to the fleet's `shared/` folder, never only to the lane worktree: the factory removes the worktree on merge, and a 100-row review sheet was lost that way.
 - Write briefs with quoted heredocs (`<<'EOF'`) so `$` and backticks in the brief are not expanded by the shell.

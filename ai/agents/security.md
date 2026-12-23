@@ -33,6 +33,11 @@ false is `CHANGES REQUESTED` unless it also updates the record and says `Needs K
 9. **Least privilege:** tokens, service roles, CI permissions and network egress as narrow as the
    task needs.
 
+A finding on a shared write path asks for the whole path to be covered first, across all event types and callers, rather than a patch to one prefix.
+
+For a throwaway Supabase stack, verify its own project id before setting a cleanup trap. Stop only with
+`supabase stop --no-backup --project-id <your throwaway id>`; never use the shared dev stack's id.
+
 ## Merge checks (always on the full current head)
 
 From the verdicts and CI result in your brief, state each:
