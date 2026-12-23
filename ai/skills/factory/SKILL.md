@@ -46,3 +46,6 @@ the gate and CI still run, and Security must review the new head.
 remote branches, and PR stay. Other dropped lanes are cleaned up only with a confirmed
 merged PR, matching branch and worktree heads, and no uncommitted changes. Unmerged or
 unverifiable work stays, even with `--force`. Scratch cleanup also protects preserved paths.
+
+If any lane moved, `close` keeps all work-labeled containers and prints and logs their IDs
+and names for manual cleanup; per-lane Supabase cleanup stays the same.

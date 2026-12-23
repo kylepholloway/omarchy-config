@@ -73,6 +73,11 @@ class FactoryTests(unittest.TestCase):
             self.assertEqual(cmd[1], "-C")
             self.assertTrue(Path(cmd[2]).resolve().is_relative_to(self.root.resolve()))
             return REAL_RUN(cmd, **kwargs)
+        if cmd[0] == "docker":
+            output = "container-a\ncontainer-b\n" if cmd[1] == "ps" else ""
+            if "--format" in cmd:
+                output = "container-a moved-service\ncontainer-b abandoned-service\n"
+            return subprocess.CompletedProcess(cmd, 0, output, "")
         if cmd[0] == "chmod":
             self.assertTrue(Path(cmd[-1]).resolve().is_relative_to(self.root.resolve()))
             return REAL_RUN(cmd, **kwargs)
@@ -321,7 +326,7 @@ class FactoryTests(unittest.TestCase):
         _, head = self.base_merge()
         self.ship_until_gate(self.git("rev-parse", "main"), head, False)
 
-    def close_lane(self, reason, merged=False, dirty=False, force=False, extra_commit=False, no_pr=False):
+    def close_lane(self, reason, merged=False, dirty=False, force=False, extra_commit=False, no_pr=False, extra_abandoned=False):
         ls = self.make_lane()
         # Use a real git worktree and a local bare remote; no network is possible.
         wt = self.root / "lane-worktree"
@@ -340,6 +345,10 @@ class FactoryTests(unittest.TestCase):
         if no_pr:
             ls["ship"] = {}
         self.save(ls)
+        if extra_abandoned:
+            (self.w / "lanes" / "abandoned").mkdir()
+            self.f.write_json(self.w / "lanes" / "abandoned" / "state.json",
+                              {"steps": [], "dropped": "no longer needed"})
         self.gh_state = "MERGED" if merged else "OPEN"
         if dirty:
             (wt / "uncommitted").write_text("keep this\n")
@@ -349,7 +358,8 @@ class FactoryTests(unittest.TestCase):
         st["status"] = "done"
         self.f.write_json(self.w / "state.json", st)
         with patch.object(self.f, "gh_slug", return_value="test/repo"), \
-             patch.object(self.f, "stop_services") as services, \
+             patch.object(self.f, "stop_services", wraps=self.f.stop_services) as services, \
+             patch.object(self.f.shutil, "which", return_value="/stub/docker"), \
              patch.object(self.f, "remove_scratch"), patch.object(self.f, "sweep_tmp"), \
              patch.object(self.f, "tell_dispatcher", return_value=True) as dispatch:
             self.f.cmd_close(argparse.Namespace(work="test/work", summary=["done"], force=force))
@@ -365,10 +375,31 @@ class FactoryTests(unittest.TestCase):
     def test_close_preserves_moved_lane_even_if_merged(self):
         wt, bc, services = self.close_lane("moved to other/fleet", merged=True)
         self.assert_lane_kept(wt, bc)
-        self.assertEqual(services.call_args.args[1], {})
+        self.assertIn("lane", services.call_args.args[1])
         for message in (self.close_note, (self.w / "log.md").read_text()):
             self.assertIn("lane (PR #1)", message)
             self.assertNotIn("agents ended, worktrees and branches removed", message)
+
+    def test_close_with_moved_lane_keeps_all_work_containers(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.close_lane("moved to other/fleet", extra_abandoned=True)
+        self.assertEqual([c for c in self.calls if c[0] == "docker"], [
+            ["docker", "ps", "-aq", "--filter", "label=factory.work=test/work"],
+            ["docker", "ps", "-a", "--filter", "label=factory.work=test/work",
+             "--format", "{{.ID}} {{.Names}}"],
+        ])
+        for message in (output.getvalue(), (self.w / "log.md").read_text()):
+            self.assertIn("container-a moved-service", message)
+            self.assertIn("container-b abandoned-service", message)
+            self.assertIn("manual cleanup", message)
+
+    def test_close_with_only_abandoned_lanes_removes_work_containers(self):
+        self.close_lane("no longer needed", extra_abandoned=True)
+        self.assertEqual([c for c in self.calls if c[0] == "docker"], [
+            ["docker", "ps", "-aq", "--filter", "label=factory.work=test/work"],
+            ["docker", "rm", "-f", "-v", "container-a", "container-b"],
+        ])
 
     def test_close_force_preserves_moved_lane_with_uncommitted_work(self):
         wt, bc, _ = self.close_lane("moved to other/fleet", dirty=True, force=True)

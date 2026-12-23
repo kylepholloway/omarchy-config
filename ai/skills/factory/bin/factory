@@ -2233,13 +2233,23 @@ def stop_services(ref, lanes):
     (docker run --label factory.work=<ref>), and a local Supabase started from a lane's worktree.
     hc terminals labeled factory.work (dev servers, watchers) end with the agents."""
     if not shutil.which("docker"):
-        return
+        return ""
+    kept = ""
+    moved = any((ls.get("dropped") or "").startswith("moved to ") for ls in lanes.values())
     ids = subprocess.run(["docker", "ps", "-aq", "--filter", f"label=factory.work={ref}"],
                          capture_output=True, text=True).stdout.split()
-    if ids:
+    if ids and moved:
+        containers = subprocess.run(["docker", "ps", "-a", "--filter", f"label=factory.work={ref}",
+                                     "--format", "{{.ID}} {{.Names}}"],
+                                    capture_output=True, text=True).stdout.strip()
+        kept = f"kept containers labeled factory.work={ref} for manual cleanup (a lane moved):\n{containers}"
+        print(kept)
+    elif ids:
         subprocess.run(["docker", "rm", "-f", "-v", *ids], capture_output=True)
         print(f"removed {len(ids)} container(s) labeled factory.work={ref}, with their volumes")
     for lane, ls in lanes.items():
+        if (ls.get("dropped") or "").startswith("moved to "):
+            continue
         cfg = Path(ls.get("worktree") or "/nonexistent") / "supabase" / "config.toml"
         if not cfg.exists():
             continue
@@ -2257,6 +2267,8 @@ def stop_services(ref, lanes):
         if names:
             subprocess.run(["docker", "rm", "-f", "-v", *names], capture_output=True)
             print(f"{lane}: stopped local Supabase ({pid}, {len(names)} containers)")
+
+    return kept
 
 
 def change_record(p, ref, lane, ls, d):
@@ -2431,7 +2443,9 @@ def cmd_close(a):
             print(f"ended agent {addr}")
 
     # 3. Services the work left running: containers and a local Supabase.
-    stop_services(ref, {k: v for k, v in lanes.items() if not (v.get("dropped") or "").startswith("moved to ")})
+    kept_services = stop_services(ref, lanes)
+    if kept_services:
+        log(w, kept_services)
 
     # 4. Git: worktree, local branch, remote branch.
     for lane, ls in lanes.items():
