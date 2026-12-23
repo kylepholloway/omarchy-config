@@ -392,11 +392,11 @@ def same(a, b):
 
 
 def dirty(wt):
-    """Uncommitted changes in a worktree (.factory/ and .fleet/ are excluded from git)."""
+    """Uncommitted changes, or None when the worktree's cleanliness can't be verified."""
     if not wt or not Path(wt).exists():
         return False
     r = subprocess.run(["git", "-C", str(wt), "status", "--porcelain"], capture_output=True, text=True)
-    return r.returncode == 0 and bool(r.stdout.strip())
+    return bool(r.stdout.strip()) if r.returncode == 0 else None
 
 
 def exclude_in(wt, *names):
@@ -701,8 +701,8 @@ def next_action(st, fl):
         sh = {}  # shipped an older head; this one hasn't been
     pr = f"#{sh['pr']}" if sh.get("pr") else "the PR"
     built = any(s.get("role") == "builder" and s["status"] == "approved" for s in steps)
-    if built and dirty(st.get("worktree")):
-        return "the builder left its work uncommitted: factory commit <work> <lane> -m '<header, 100 chars or fewer>'"
+    if built and dirty(st.get("worktree")) is not False:
+        return "the worktree has uncommitted changes or couldn't be checked: verify it, then factory commit <work> <lane> -m '<header, 100 chars or fewer>'"
     waiting = [s for s in steps if s["status"] == "waiting"]
     first = [s for s in waiting if s.get("role") != "security"]
     if first:
@@ -1341,8 +1341,8 @@ def prepush(w, d, ls, repo, wt, full):
         return
     if git(wt, "rev-parse", "HEAD") != full:
         die(f"the worktree is at {git(wt, 'rev-parse', '--short', 'HEAD')}, not the head {full[:9]}")
-    if dirty(wt):
-        die("the worktree has uncommitted changes: commit them (factory commit) or set them aside first")
+    if dirty(wt) is not False:
+        die("the worktree has uncommitted changes or couldn't be checked: verify it and commit changes (factory commit) first")
     base = ls.get("base") or repo.get("base", "main")
     git(wt, "fetch", "-q", "origin", base, check=False)
     added = git(wt, "diff", "--no-color", f"origin/{base}...{full}", check=False).splitlines()
@@ -1779,8 +1779,8 @@ def cmd_update(a):
     with the files: brief the builder to resolve them, then factory commit concludes the merge.
     Afterwards, factory bridge keeps the approvals when the code diff didn't change."""
     w, st, d, ls, p, repo, wt = lane_ctx(a)
-    if dirty(wt):
-        die("the worktree has uncommitted changes: commit them first")
+    if dirty(wt) is not False:
+        die("the worktree has uncommitted changes or couldn't be checked: verify it and commit changes first")
     base = ls.get("base") or repo.get("base", "main")
     msg = f"chore: merge {base} into {ls['branch']}"
     check_header(msg, p, repo)
@@ -2346,6 +2346,7 @@ def cmd_close(a):
 
     # 1. Check everything first.
     missing = []
+    kept_lanes = set()
     if st.get("status") not in ("done", "closed"):
         missing.append(f"the work is {st.get('status')}, not done")
     for lane, ls in lanes.items():
@@ -2363,15 +2364,19 @@ def cmd_close(a):
                 missing.append(f"{lane}: PR #{sh['pr']} is {state or 'unreadable'}, not merged"
                                + (" (it waits for Kyle)" if sh.get("status") == "kyle" else ""))
         wt = ls.get("worktree")
-        if wt and Path(wt).exists() and dirty(wt):
-            missing.append(f"{lane}: {wt} has uncommitted changes")
+        if wt and Path(wt).exists():
+            changes = dirty(wt)
+            if changes is None:
+                kept_lanes.add(lane)
+                print(f"{lane}: couldn't verify cleanliness; kept worktree, branches and PR")
+            elif changes:
+                missing.append(f"{lane}: {wt} has uncommitted changes")
     lessons = w / "lessons.md"
     if not lessons.exists() or not lessons.read_text().strip():
         missing.append("lessons.md is missing or empty (every lesson names the file to change; 'none' is fine)")
     if missing and not a.force:
         die("not ready to close:\n  - " + "\n  - ".join(missing))
 
-    kept_lanes = set()
     for lane, ls in lanes.items():
         if not ls.get("dropped"):
             continue
@@ -2381,17 +2386,22 @@ def cmd_close(a):
         moved = ls["dropped"].startswith("moved to ")
         merged = False
         if not moved and slug and pr:
-            result = subprocess.run(["gh", "pr", "view", str(pr), "-R", slug, "--json", "state,headRefOid"],
-                                    capture_output=True, text=True, timeout=60)
+            try:
+                result = subprocess.run(["gh", "pr", "view", str(pr), "-R", slug, "--json", "state,headRefOid"],
+                                        capture_output=True, text=True, timeout=60)
+                src = p["root"] / repo["path"]
+                branch = ls.get("branch")
+                remote = subprocess.run(["git", "-C", str(src), "ls-remote", "--heads", "origin", f"refs/heads/{branch}"],
+                                        capture_output=True, text=True, timeout=60) if branch else None
+            except subprocess.TimeoutExpired:
+                kept_lanes.add(lane)
+                print(f"{lane}: verification timed out; kept dropped lane's worktree, branches and PR")
+                continue
             try:
                 record = json.loads(result.stdout)
             except json.JSONDecodeError:
                 record = {}
-            src = p["root"] / repo["path"]
-            branch = ls.get("branch")
             tip = git(src, "rev-parse", "--verify", f"refs/heads/{branch}", check=False) if branch else ""
-            remote = subprocess.run(["git", "-C", str(src), "ls-remote", "--heads", "origin", f"refs/heads/{branch}"],
-                                    capture_output=True, text=True) if branch else None
             remote_tip = remote.stdout.split() if remote else []
             wt = ls.get("worktree")
             worktree_tip = git(wt, "rev-parse", "HEAD", check=False) if wt and Path(wt).exists() else ""
@@ -2400,7 +2410,7 @@ def cmd_close(a):
                       and (not tip or tip == record["headRefOid"])
                       and (not wt or not Path(wt).exists() or worktree_tip == record["headRefOid"])
                       and (not remote_tip or remote_tip[0] == record["headRefOid"]))
-        if moved or not merged or dirty(ls.get("worktree")):
+        if moved or not merged or dirty(ls.get("worktree")) is not False:
             kept_lanes.add(lane)
             print(f"{lane}: kept dropped lane's worktree, branches and PR")
 

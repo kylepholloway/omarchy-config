@@ -317,12 +317,90 @@ class FactoryTests(unittest.TestCase):
         wt, bc, _ = self.close_lane("no longer needed", merged=True, dirty=True)
         self.assert_lane_kept(wt, bc)
 
+    def test_close_keeps_uncommitted_work_when_status_fails(self):
+        run = self.run_stub
+
+        def fail_status(cmd, **kwargs):
+            if cmd[0] == "git" and cmd[3:] == ["status", "--porcelain"]:
+                return subprocess.CompletedProcess(cmd, 128, "", "simulated status read error")
+            return run(cmd, **kwargs)
+
+        with patch.object(self.f.subprocess, "run", side_effect=fail_status):
+            wt, bc, services = self.close_lane("no longer needed", merged=True, dirty=True)
+        self.assertEqual((wt / "uncommitted").read_text(), "keep this\n")
+        self.assert_lane_kept(wt, bc)
+        self.assertEqual(services.call_args.args[1], {})
+        self.assertEqual(self.f.work_state(self.w)["status"], "closed")
+
+    def test_close_force_keeps_active_lane_when_status_fails(self):
+        run = self.run_stub
+
+        def fail_status(cmd, **kwargs):
+            if cmd[0] == "git" and cmd[3:] == ["status", "--porcelain"]:
+                return subprocess.CompletedProcess(cmd, 128, "", "simulated status read error")
+            return run(cmd, **kwargs)
+
+        with patch.object(self.f.subprocess, "run", side_effect=fail_status):
+            wt, bc, services = self.close_lane(None, merged=True, dirty=True, force=True)
+        self.assertEqual((wt / "uncommitted").read_text(), "keep this\n")
+        self.assert_lane_kept(wt, bc)
+        self.assertEqual(services.call_args.args[1], {})
+        self.assertEqual(self.f.work_state(self.w)["status"], "closed")
+
+    def test_close_keeps_dropped_lane_after_github_timeout(self):
+        self.close_after_verification_timeout("github")
+
+    def test_close_keeps_dropped_lane_after_remote_timeout(self):
+        self.close_after_verification_timeout("remote")
+
+    def close_after_verification_timeout(self, operation):
+        run = self.run_stub
+
+        def timeout(cmd, **kwargs):
+            if ((operation == "github" and cmd[:3] == ["gh", "pr", "view"])
+                    or (operation == "remote" and cmd[0] == "git"
+                        and cmd[3:6] == ["ls-remote", "--heads", "origin"])):
+                self.assertGreater(kwargs.get("timeout", 0), 0)
+                raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+            return run(cmd, **kwargs)
+
+        output = io.StringIO()
+        with patch.object(self.f.subprocess, "run", side_effect=timeout), contextlib.redirect_stdout(output):
+            wt, bc, services = self.close_lane("no longer needed", merged=True, force=True)
+        self.assert_lane_kept(wt, bc)
+        self.assertEqual(services.call_args.args[1], {})
+        self.assertEqual(self.f.work_state(self.w)["status"], "closed")
+        self.assertIn("kept dropped lane", output.getvalue())
+
     def test_close_cleans_other_dropped_clean_merged_lane(self):
         wt, bc, _ = self.close_lane("no longer needed", merged=True)
         self.assertFalse(wt.exists())
         self.assertFalse(bc.exists())
         self.assertEqual(self.git("branch", "--list", "lane"), "")
         self.assertEqual(self.git("ls-remote", "origin", "refs/heads/lane"), "")
+
+    def test_prepush_refuses_unverifiable_cleanliness_before_cleanup(self):
+        ls = self.make_lane()
+        d = self.w / "lanes" / "lane"
+        with patch.object(self.f, "dirty", return_value=None), self.assertRaises(SystemExit):
+            self.f.prepush(self.w, d, ls, self.project["repos"]["repo"], str(self.repo), ls["head"])
+        self.assertFalse(any("fetch" in c or "worktree" in c for c in self.calls))
+        self.assertFalse(Path(str(self.repo) + ".factory-aside").exists())
+
+    def test_update_refuses_unverifiable_cleanliness(self):
+        self.make_lane()
+        with patch.object(self.f, "dirty", return_value=None), self.assertRaises(SystemExit):
+            self.f.cmd_update(argparse.Namespace(work="test/work", lane="lane"))
+        self.assertFalse(any("fetch" in c or "merge" in c for c in self.calls))
+
+    def test_next_action_does_not_launch_review_with_unverifiable_cleanliness(self):
+        ls = self.make_lane()
+        for step in ls["steps"]:
+            if step.get("role") == "builder":
+                step["status"] = "approved"
+        with patch.object(self.f, "dirty", return_value=None):
+            action = self.f.next_action(ls, {})
+        self.assertIn("couldn't be checked", action)
 
     def test_close_preserves_new_commit_after_dropped_pr_merged(self):
         wt, bc, _ = self.close_lane("no longer needed", merged=True, extra_commit=True)
