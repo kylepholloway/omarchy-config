@@ -194,7 +194,7 @@ the repository's gate passes. A missing stage, `CHANGES REQUESTED` or `ESCALATE`
 
 When Codex has no weekly budget left, Dispatch switches fleets to this mode until Codex resets.
 - **Stations:** build on Claude, the lane's CI and gates, then ONE review on Claude, Opus,
-  blocking findings only (`--same-model "Claude-only mode, Kyle December 19, 2026"`). No QA, peer,
+  blocking findings only (`--model claude --same-model "Claude-only mode, Kyle December 19, 2026"`). No QA, peer,
   architect or design chain; at most one fix round, then ship or re-scope.
 - **Still full review:** auth, secrets, migrations and schema, payments, CI and dependency changes
   also get Security, as always.
