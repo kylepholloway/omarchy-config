@@ -119,7 +119,7 @@ Agents can't run these; you do, and you refuse to go on when one fails.
   identical at both heads (version lines aside), it carries the approvals and posts the
   comparison on the PR; otherwise the stages review the new range. Before any `carry --force`,
   read `git show --remerge-diff` for the merge and diff from each step's APPROVED head, not the last fix.
-  Run it as its own command, never chained with `ship`.
+  Run `carry --force` as its own command, never chained with `ship`.
 - **Commit headers** are 100 characters or fewer; `factory commit` refuses longer ones.
 - **Timing gates** (wall time, memory): run them yourself only when the one-minute load is
   under 8 (`uptime`), in a quiet window with fewer agents running, as five alternating base and
@@ -146,9 +146,10 @@ fixtures and the first live run fails (m233 and the Tags store, December 13, 202
 
 Before the last review stage, `$F update` the lane and run the FULL gate on the merged head, plus
 any new base test that guards a module the lane touches: a base merge can add a test that fails an
-approved lane (census independence, December 21, 2026). Use `carry --force --reason` only under
-Dispatch's standing OK #10, within its scope; product-code changes require re-review.
+approved lane (census independence, December 21, 2026).
 If another lane merges a new base test afterward, run `factory update` and the full gate again before merging.
+Use `carry --force --reason` only under a written OK from Dispatch for this fleet, within the scope
+it states; a product-code line in the merge resolution, or a migration, auth or billing file, means rerunning the reviews.
 
 Before `factory carry` of the workflow stage, check the importers of every changed file, not only
 paths under workflows/: code a workflow imports is workflow code (December 2026, #1283).
@@ -203,7 +204,8 @@ same-sample replay ready, and name the change in the run plan. And don't let the
 close the work while a paid report and its follow-up decision are still open: ask Dispatch first.
 
 A merge conflict that is only version bumps or goldens is yours to resolve, not a builder's: fix
-it, run the version guard and the full suite, and commit. Codex builders were slower and left
+it, run the version guard and the full suite, and commit with `$F commit` (a plain `git commit` isn't
+recorded as the lane head). Codex builders were slower and left
 goldens stale; `fixtures --update` misses goldens outside run-fixtures, so grep for them.
 
 When Dispatch asks for low Codex effort to save budget, pass `--effort low` to `factory launch`

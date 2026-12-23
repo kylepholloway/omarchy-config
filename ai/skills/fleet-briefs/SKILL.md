@@ -35,7 +35,7 @@ ruling case it can't meet, or an existing test expectation that would have to ch
 calls (which baseline a comparison uses, updating a probe's anchors when the code it points at
 moves) are its to make and say in its result; on #699 two builder runs stopped on exactly these.
 
-Every build brief gives the exact `Change record: #<n>` line for PR_BODY.md, with the real record number filled in, never a blank or placeholder.
+Every build brief for a project that uses change records gives the exact `Change record: <owner>/<repo>#<n>` line for PR_BODY.md, with the real owner, repo and record number filled in, never a blank or placeholder.
 
 Name the hidden costs up front (Catalog fleet, December 13-14, 2026):
 - A change to a function body: grep for tests that assert the whole body and name them.
@@ -219,7 +219,7 @@ every time.
 - Staged contract files bring their import closure: stage the whole `src/<dirs>` they import and
   grep relative imports to prove it. A build blocked on two missing imported files (December 17).
 - Every API the brief names from another lane's message is checked against the file at the pinned
-  base, and every file the brief names (results, earlier briefs, context) is copied into `.fleet/context/`; run `ls` on each staged path before launch. A build blocked on
+  base, and every file the brief names outside the repository checkout is copied into `.fleet/context/`; run `ls` on each staged path before launch. The launcher copies earlier results into `.fleet/context/results/`. A build blocked on
   a misnamed export, and on December 18 a build ran four times with its brief file missing.
 
 ## From the dependency cleanup fleet (December 18, 2026)
