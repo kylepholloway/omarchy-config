@@ -34,6 +34,13 @@ The lead (a Claude session) decides; this tool does the bookkeeping and the laun
 ~/.factory/work (FACTORY_HOME to move it). Library: this skill's folder, resolved through
 Skillshare's link back to the repo.
 """
+import sys as _sys
+# Apple's python3 (3.9) has no tomllib: re-run under a newer Python when one is installed.
+if _sys.version_info < (3, 11):
+    for _py in ("/opt/homebrew/bin/python3.14", "/opt/homebrew/bin/python3", "/usr/bin/python3.12"):
+        if __import__("os").path.exists(_py):
+            __import__("os").execv(_py, [_py, *_sys.argv])
+
 import argparse
 import datetime as dt
 import hashlib
@@ -1427,7 +1434,15 @@ def cmd_ship(a):
     # The merge rule: every station that runs at this size approved, each review at this head.
     # Before Security, the same with only Security still waiting: that run gets CI and the record.
     pending = []
+    # A lane resized in plan.toml after approval keeps its old skips in state.json: a stage skipped at
+    # the old size that runs at the new one must run before the merge (#51, December 22: merged
+    # without Security after a small-to-standard resize).
+    plan_size = plan_lane(w, a.lane).get("size") or plan_of(w).get("size") or ls.get("size")
     for s in ls["steps"]:
+        if (s["status"] == "skipped" and s["id"] not in ("debug", "ruling") and plan_size
+                and "min_size" in s and runs_at(s, plan_size)):
+            die(f"not ready: {s['id']} was skipped at size {ls.get('size')}, but the plan now says {plan_size}; "
+                f"set it back to waiting and run it before shipping")
         if s["status"] == "skipped" or s["id"] in ("debug", "ruling"):
             continue
         if s["status"] != "approved":
