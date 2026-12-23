@@ -12,7 +12,7 @@ The lead (a Claude session) decides; this tool does the bookkeeping and the laun
   factory status <work> --changes              the same, but only what changed since the last --changes
   factory worktree <work> <lane>               a git worktree and branch for the lane
   factory launch <work> <lane> --brief FILE    start the lane's next step as a Herdr agent
-           [--step ID] [--cwd DIR]             (the cross-model rule and the lane cap are enforced here)
+           [--step ID] [--cwd DIR] [--same-model REASON]             (the cross-model rule and the lane cap are enforced here)
   factory commit <work> <lane> -m HEADER       commit the builder's work in the lane's worktree (Codex can't)
   factory update <work> <lane>                 merge the base into the lane ("chore: merge <base> into <branch>")
   factory carry <work> <lane> <step>...        a fix round left these stages' lens alone: keep their approvals
@@ -20,7 +20,7 @@ The lead (a Claude session) decides; this tool does the bookkeeping and the laun
   factory preview <work> <lane>                push the lane, wait for its Vercel preview URL (for design/QA)
   factory ship <work> <lane>                   pre-push gate, push, PR with verdicts, CI before Security, merge
   factory lead <work>                          start the fleet's lead session (after approval)
-  factory add-lane <work> <lane> --title T --repo R [--before L...]   a lane for a running work (a ruling split work off)
+  factory add-lane <work> <lane> --title T --repo R [--before L...] [--builds-with claude|codex]   a lane for a running work (a ruling split work off)
   factory close <work> --summary S             the lead's last act: check it's all merged, clean up, report, end
   factory ask <work> <question> [--lane L]     the lead asks Dispatch (its session; Kyle sees it only if escalated)
   factory escalate <work> <n|id> <recommendation>   Dispatch copies a question or inbox item to Kyle's Inbox
@@ -33,6 +33,11 @@ The lead (a Claude session) decides; this tool does the bookkeeping and the laun
 <work> is "<project>/<id>", an id, or the end of one ("usage-billing"). Work lives in
 ~/.factory/work (FACTORY_HOME to move it). Library: this skill's folder, resolved through
 Skillshare's link back to the repo.
+Launch replaces {{head}} in briefs with the lane worktree's full HEAD sha. --same-model
+uses the builder's model unless --model is given; peer review requires Kyle's reason.
+Close preserves moved lanes and other dropped lanes without proof of a clean, merged PR.
+Ship resets an older Security changes verdict to waiting after only factory base merges;
+Security must review the new head, including any merge conflict resolutions.
 """
 import sys as _sys
 # Apple's python3 (3.9) has no tomllib: re-run under a newer Python when one is installed.
@@ -913,7 +918,7 @@ def make_lane(w, plan, ln):
               "status": "waiting" if runs_at(s, size) else "skipped", "round": 0} for s in fl["steps"]]
     write_json(d / "state.json", {"lane": ln["id"], "title": ln["title"], "repo": ln["repo"], "size": size,
                                   "difficulty": difficulty_of({**ln, "size": size}, plan),
-                                  "flow": fl_name, "builder": builder,
+                                  "flow": fl_name, "builder": builder, "builds_with": builder,
                                   "after": ln.get("after", []), "round": 0, "steps": steps})
 
 
@@ -928,6 +933,8 @@ def cmd_add_lane(a):
         die(f"lane {a.lane!r} already exists")
     plan = load_toml(w / "plan.toml")
     ln = {"id": a.lane, "title": a.title, "repo": a.repo, "flow": a.flow, "after": a.after or []}
+    if a.builds_with:
+        ln["builds_with"] = a.builds_with
     if a.size:
         ln["size"] = a.size
     if a.difficulty:
@@ -947,6 +954,7 @@ def cmd_add_lane(a):
     block = ["", "[[lanes]]  # added " + now()[:10] + (f": {a.reason}" if a.reason else ""),
              f"id = {json.dumps(a.lane)}", f"title = {json.dumps(a.title)}", f"repo = {json.dumps(a.repo)}",
              f"flow = {json.dumps(a.flow)}", f"after = {json.dumps(a.after or [])}"]
+    block += [f"builds_with = {json.dumps(a.builds_with)}"] if a.builds_with else []
     block += [f"size = {json.dumps(a.size)}"] if a.size else []
     block += [f"difficulty = {json.dumps(a.difficulty)}"] if a.difficulty else []
     with open(w / "plan.toml", "a") as f:
@@ -1421,8 +1429,26 @@ def head_record(wt, ls, base, head, sh, check):
         lines += ["- Approvals: " + "; ".join(revs)]
     for s in ls["steps"]:
         if s.get("same_model"):
-            lines += [f"- {s['id']} ran on the builder's model ({s['model']}) by Kyle's exception: {s['same_model']}"]
+            lines += [f"- {s['id']} ran on {s['model']} by Kyle's model exception: {s['same_model']}"]
     return "\n".join(lines)
+
+
+def only_base_merges(wt, old, head, base, branch):
+    """Check the first-parent path for factory update merges, including conflict resolutions."""
+    old = git(wt, "rev-parse", "--verify", f"{old}^{{commit}}", check=False) if old else ""
+    current = git(wt, "rev-parse", "--verify", f"{head}^{{commit}}", check=False)
+    if not old or not current or old == current:
+        return False
+    while current != old:
+        parents = git(wt, "show", "-s", "--format=%P", current).split()
+        subject = git(wt, "show", "-s", "--format=%s", current)
+        if len(parents) != 2 or subject != f"chore: merge {base} into {branch}":
+            return False
+        if not any(subprocess.run(["git", "-C", str(wt), "merge-base", "--is-ancestor", parents[1], ref],
+                                  capture_output=True).returncode == 0 for ref in (f"origin/{base}", base)):
+            return False
+        current = parents[0]
+    return True
 
 
 def cmd_ship(a):
@@ -1448,6 +1474,12 @@ def cmd_ship(a):
 
     # The merge rule: every station that runs at this size approved, each review at this head.
     # Before Security, the same with only Security still waiting: that run gets CI and the record.
+    for s in ls["steps"]:
+        if (s.get("role") == "security" and s["status"] == "changes"
+                and only_base_merges(wt, s.get("sha"), head, ls.get("base") or repo.get("base", "main"), ls["branch"])):
+            s["status"] = "waiting"
+            log(w, f"{a.lane}: Security reset to waiting after base merges at {head}")
+            write_json(d / "state.json", ls)
     pending = []
     # A lane resized in plan.toml after approval keeps its old skips in state.json: a stage skipped at
     # the old size that runs at the new one must run before the merge (#51, December 22: merged
@@ -1862,6 +1894,13 @@ def cmd_launch(a):
     fl = flow(ls["flow"])
     refresh(w)
     ls = read_json(d / "state.json")
+    planned_builder = plan_lane(w, a.lane).get("builds_with")
+    if planned_builder:
+        if planned_builder not in OTHER:
+            die(f"invalid builds_with in plan.toml: {planned_builder!r}")
+        if planned_builder != ls.get("builds_with", ls["builder"]):
+            ls["builder"] = planned_builder
+        ls["builds_with"] = planned_builder
     steps = ls["steps"]
     stuck = [s for s in steps if s["status"] == "running" and s.get("note", "").startswith("agent gone without a result")]
     for s in stuck:  # its agent died: close what's left of its tab and start that step again
@@ -1921,7 +1960,8 @@ def cmd_launch(a):
                 die(f"{a.lane}: Security runs after CI is green at the head and the PR body is refreshed: "
                     f"factory ship first (--force overrides)")
 
-    if (a.model or step_model(step, ls["builder"])) == "claude":
+    model = a.model or (ls["builder"] if a.same_model else step_model(step, ls["builder"]))
+    if model == "claude":
         used = claude_weekly_used()
         stop, pace = claude_budget()
         if used is not None and used >= stop and not a.force:
@@ -1934,7 +1974,6 @@ def cmd_launch(a):
 
     # The cross-model rule: the peer review never runs on the model that built the lane.
     # Lanes planned before QA and Security had fixed models carry the old choice; use today's.
-    model = a.model or step_model(step, ls["builder"])
     if step.get("role") == PEER_ROLE and model == ls["builder"]:
         if not a.same_model:
             die(f"{a.lane}: {step['id']} would run on {model}, the builder's model; the peer review runs on "
@@ -1943,6 +1982,9 @@ def cmd_launch(a):
         # the step, in the log and in the PR body; it does not carry to the next round.
         step["same_model"] = a.same_model
         log(w, f"{a.lane}: {step['id']} runs on {model}, the builder's model, by Kyle's exception: {a.same_model}")
+    elif a.same_model:
+        step["same_model"] = a.same_model
+        log(w, f"{a.lane}: {step['id']} model exception: {a.same_model}")
     else:
         step.pop("same_model", None)
     step["model"] = model
@@ -2058,7 +2100,11 @@ def cmd_launch(a):
                 where.append(f"`{k}`")
         parts += ["## Skills for this station", "",
                   "Use these skills; read each one in full before you start: " + ", ".join(where) + ".", ""]
-    parts += ["---", "", "# Your brief", "", brief.read_text().strip(), ""]
+    brief_text = brief.read_text().strip()
+    if "{{head}}" in brief_text:
+        head = git(ls.get("worktree") or cwd, "rev-parse", "HEAD")
+        brief_text = brief_text.replace("{{head}}", head)
+    parts += ["---", "", "# Your brief", "", brief_text, ""]
     prompt = d / "prompts" / f"{tag}.md"
     if prompt.exists():  # a relaunch: keep the earlier try's prompt, so a lost fix brief can be recovered
         n = 1
@@ -2231,7 +2277,12 @@ def change_record(p, ref, lane, ls, d):
 
 
 
-def sweep_tmp(work_name):
+def protects_path(path, protected):
+    return any(path.resolve().is_relative_to(p.resolve()) or p.resolve().is_relative_to(path.resolve())
+               for p in protected)
+
+
+def sweep_tmp(work_name, protected=()):
     """Clear temp folders agents leave on this machine. On vm-ai /tmp is a 7.8 GB RAM disk that
     leftover agent scratchpads and rehearsal folders filled to 79% on December 16, 2026, failing a
     gate. Removes this work's Claude project temp folders, any agent scratchpad with nothing changed
@@ -2255,6 +2306,8 @@ def sweep_tmp(work_name):
         return True
 
     def drop(path):
+        if protects_path(path, protected):
+            return False
         subprocess.run(["chmod", "-R", "u+w", str(path)], capture_output=True)
         shutil.rmtree(path, ignore_errors=True)
         return not path.exists()
@@ -2318,6 +2371,39 @@ def cmd_close(a):
     if missing and not a.force:
         die("not ready to close:\n  - " + "\n  - ".join(missing))
 
+    kept_lanes = set()
+    for lane, ls in lanes.items():
+        if not ls.get("dropped"):
+            continue
+        repo = p.get("repos", {}).get(ls.get("repo"), {})
+        slug = gh_slug(p, repo)
+        pr = (ls.get("ship") or {}).get("pr")
+        moved = ls["dropped"].startswith("moved to ")
+        merged = False
+        if not moved and slug and pr:
+            result = subprocess.run(["gh", "pr", "view", str(pr), "-R", slug, "--json", "state,headRefOid"],
+                                    capture_output=True, text=True, timeout=60)
+            try:
+                record = json.loads(result.stdout)
+            except json.JSONDecodeError:
+                record = {}
+            src = p["root"] / repo["path"]
+            branch = ls.get("branch")
+            tip = git(src, "rev-parse", "--verify", f"refs/heads/{branch}", check=False) if branch else ""
+            remote = subprocess.run(["git", "-C", str(src), "ls-remote", "--heads", "origin", f"refs/heads/{branch}"],
+                                    capture_output=True, text=True) if branch else None
+            remote_tip = remote.stdout.split() if remote else []
+            wt = ls.get("worktree")
+            worktree_tip = git(wt, "rev-parse", "HEAD", check=False) if wt and Path(wt).exists() else ""
+            merged = (result.returncode == 0 and record.get("state") == "MERGED" and bool(record.get("headRefOid"))
+                      and remote is not None and remote.returncode == 0
+                      and (not tip or tip == record["headRefOid"])
+                      and (not wt or not Path(wt).exists() or worktree_tip == record["headRefOid"])
+                      and (not remote_tip or remote_tip[0] == record["headRefOid"]))
+        if moved or not merged or dirty(ls.get("worktree")):
+            kept_lanes.add(lane)
+            print(f"{lane}: kept dropped lane's worktree, branches and PR")
+
     # 2. Agents: every terminal this work started, except the lead (it goes last).
     me = os.environ.get("HC_TERMINAL_ID")
     lead = None
@@ -2335,10 +2421,12 @@ def cmd_close(a):
             print(f"ended agent {addr}")
 
     # 3. Services the work left running: containers and a local Supabase.
-    stop_services(ref, lanes)
+    stop_services(ref, {k: v for k, v in lanes.items() if k not in kept_lanes})
 
     # 4. Git: worktree, local branch, remote branch.
     for lane, ls in lanes.items():
+        if lane in kept_lanes:
+            continue
         repo = p.get("repos", {}).get(ls.get("repo"), {})
         wt, branch = ls.get("worktree"), ls.get("branch")
         if not repo:
@@ -2356,7 +2444,7 @@ def cmd_close(a):
             print(f"{lane}: " + (f"deleted origin/{branch}" if r.returncode == 0 else f"couldn't delete origin/{branch}: {r.stderr.strip()}"))
 
     # 5. Base checkouts this work built that no open work still uses.
-    in_use = set()
+    in_use = {ls.get("base_checkout") for lane, ls in lanes.items() if lane in kept_lanes}
     for other in WORK.glob("*/*"):
         if other == w or not (other / "state.json").exists():
             continue
@@ -2371,12 +2459,14 @@ def cmd_close(a):
             shutil.rmtree(bc, ignore_errors=True)
             print(f"removed base checkout {bc}")
 
+    protected = [Path(ls[key]) for lane, ls in lanes.items() if lane in kept_lanes
+                 for key in ("worktree", "base_checkout") if ls.get(key)]
     # 5b. Scratch: corpus clones, measurement copies and other bulk the work made. Results, logs,
     # lessons, plans and contracts stay. Big top-level folders outside KEEP_AT_CLOSE go too.
-    remove_scratch(w)
+    remove_scratch(w, protected)
 
     # 5c. Temp folders on this machine (Kyle, December 16, 2026: part of spinning a fleet down).
-    sweep_tmp(w.name)
+    sweep_tmp(w.name, protected)
 
     # 6. Tracker: close the work's tickets still open (each names the work: "Factory fleet `<ref>`").
     summary = " ".join(a.summary).strip()
@@ -2430,7 +2520,7 @@ def dir_bytes(d):
         return 0
 
 
-def remove_scratch(w):
+def remove_scratch(w, protected=()):
     """Remove a closed work's scratch: its scratch/ folder, any top-level folder over 200 MB
     outside KEEP_AT_CLOSE, and lane worktree copies left under lanes/*/ (anything but results,
     briefs and state). Prints what went, so the close log shows it."""
@@ -2443,6 +2533,8 @@ def remove_scratch(w):
             if d.is_dir() and d.name not in ("results",) and dir_bytes(d) > SCRATCH_BYTES:
                 targets.append(d)
     for d in targets:
+        if protects_path(d, protected):
+            continue
         size = dir_bytes(d) // (1024 * 1024)
         subprocess.run(["chmod", "-R", "u+w", str(d)], capture_output=True)
         shutil.rmtree(d, ignore_errors=True)
@@ -3117,7 +3209,7 @@ def main():
     s = sub.add_parser("launch"); s.add_argument("work"); s.add_argument("lane"); s.add_argument("--brief", required=True)
     s.add_argument("--step"); s.add_argument("--cwd"); s.add_argument("--model", choices=list(OTHER))
     s.add_argument("--force", action="store_true"); s.add_argument("--no-wait", action="store_true")
-    s.add_argument("--same-model", metavar="REASON", help="Kyle-approved only: run the peer review on the builder's model, this run")
+    s.add_argument("--same-model", metavar="REASON", help="use the builder's model for this run (unless --model is set); peer review requires Kyle's reason")
     s.add_argument("--effort", choices=["low", "medium", "high"], help="Codex only: this run's effort, overriding the difficulty table (to save budget on small fixes)")
     s.set_defaults(f=cmd_launch)
     s = sub.add_parser("board"); s.add_argument("--local", action="store_true"); s.set_defaults(f=cmd_board)
@@ -3156,6 +3248,7 @@ def main():
     s = sub.add_parser("add-lane"); s.add_argument("work"); s.add_argument("lane")
     s.add_argument("--title", required=True); s.add_argument("--repo", required=True); s.add_argument("--flow", default="code")
     s.add_argument("--size"); s.add_argument("--difficulty", choices=DIFFICULTIES)
+    s.add_argument("--builds-with", choices=list(OTHER))
     s.add_argument("--after", nargs="*"); s.add_argument("--before", nargs="*", help="existing lanes that wait for this one")
     s.add_argument("--reason"); s.set_defaults(f=cmd_add_lane)
     s = sub.add_parser("ci-bucket", help=argparse.SUPPRESS); s.add_argument("slug"); s.add_argument("pr"); s.add_argument("check")

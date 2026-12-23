@@ -25,3 +25,23 @@ $F --help
 
 Roles are the agents in `ai/agents/` and shared skills in `ai/skills/` (Skillshare links them
 everywhere). A project's own knowledge stays in its repository; agents read it there.
+
+`add-lane --builds-with claude|codex` records the builder in `plan.toml` and lane state.
+Without it, the flow's default applies. Launch reads later edits to the lane's `builds_with`
+in the plan. An explicit `launch --model` still wins for that run and records who built it.
+
+Briefs may use `{{head}}`; launch fills every occurrence with the full `git rev-parse HEAD`
+from the lane worktree. `launch --same-model "<reason>"` selects the builder's model for
+that run, including QA. Existing commands with both `--model` and `--same-model` still work;
+`--model` wins. Peer review on the builder's model requires Kyle's recorded reason.
+
+`ship` resets Security from `changes` to `waiting` when its verdict names an older head
+and the first-parent path contains only factory base merges (`chore: merge <base> into
+<branch>` with two parents and a second parent in the base). Conflict resolutions inside
+those merges qualify. An ordinary commit keeps Security blocked. This never grants approval:
+the gate and CI still run, and Security must review the new head.
+
+`close` keeps a dropped lane whose reason starts with `moved to `: its worktree, local and
+remote branches, and PR stay. Other dropped lanes are cleaned up only with a confirmed
+merged PR, matching branch and worktree heads, and no uncommitted changes. Unmerged or
+unverifiable work stays, even with `--force`. Scratch cleanup also protects preserved paths.
