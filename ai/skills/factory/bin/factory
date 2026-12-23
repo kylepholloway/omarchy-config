@@ -1345,19 +1345,29 @@ def prepush(w, d, ls, repo, wt, full):
     # The factory's untracked files (.fleet/, .factory/, PR_BODY.md) aren't the repo's: a formatter
     # check over the tree failed on them (82 files on f699). Set them aside for the gate only.
     aside = Path(str(wt) + ".factory-aside")
+    # A run stopped while its files were aside left them there: put them back first, never delete
+    # them (sign-up, December 23: a stopped queued ship, then the next ship's rmtree lost a lane's
+    # .fleet logs). A name already back in the worktree wins; the stale copy is kept beside it.
+    if aside.exists():
+        for item in aside.iterdir():
+            dest = Path(wt) / item.name
+            shutil.move(str(item), str(dest if not dest.exists() else Path(str(dest) + ".recovered")))
+        aside.rmdir()
     moved = []
-    try:
-        aside.mkdir(exist_ok=True)
-        for name in (".fleet", ".factory", "PR_BODY.md"):
-            if (Path(wt) / name).exists():
-                shutil.move(str(Path(wt) / name), str(aside / name))
-                moved.append(name)
-        with heavy_lock(w, d.name):
+    # Take the lock first, so files are aside only while the gate runs, not while it waits.
+    with heavy_lock(w, d.name):
+        try:
+            aside.mkdir(exist_ok=True)
+            for name in (".fleet", ".factory", "PR_BODY.md"):
+                if (Path(wt) / name).exists():
+                    shutil.move(str(Path(wt) / name), str(aside / name))
+                    moved.append(name)
             run_gate(w, d, cmds, wt, f"prepush-{full[:9]}")
-    finally:
-        for name in moved:
-            shutil.move(str(aside / name), str(Path(wt) / name))
-        shutil.rmtree(aside, ignore_errors=True)
+        finally:
+            for name in moved:
+                shutil.move(str(aside / name), str(Path(wt) / name))
+            if aside.exists() and not any(aside.iterdir()):
+                aside.rmdir()
     ls["prepush"] = {"sha": full, "ok": True, "ran": cmds, "at": now()}
     write_json(d / "state.json", ls)
     if cmds:
