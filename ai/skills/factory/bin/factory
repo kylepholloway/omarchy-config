@@ -2177,6 +2177,14 @@ def stop_services(ref, lanes):
         if not cfg.exists():
             continue
         pid = (load_toml(cfg).get("project_id") or "").strip()
+        # The repo's committed project id is the shared local stack every fleet uses (port 54322):
+        # never stop it. Only a throwaway id a lane set for itself is the lane's to remove
+        # (launch-readiness close, December 23, stopped archway-platform this way).
+        committed = subprocess.run(["git", "-C", str(cfg.parent.parent), "show", "HEAD:supabase/config.toml"],
+                                   capture_output=True, text=True).stdout
+        if pid and f'project_id = "{pid}"' in committed:
+            print(f"{lane}: left the shared local Supabase ({pid}) running")
+            continue
         names = subprocess.run(["docker", "ps", "-aq", "--filter", f"name=supabase_.*_{pid}$"],
                                capture_output=True, text=True).stdout.split() if pid else []
         if names:
