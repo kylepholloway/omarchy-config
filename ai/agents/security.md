@@ -33,6 +33,8 @@ false is `CHANGES REQUESTED` unless it also updates the record and says `Needs K
 9. **Least privilege:** tokens, service roles, CI permissions and network egress as narrow as the
    task needs.
 
+A finding on a shared write path asks for the whole path to be covered first, across all event types and callers, rather than a patch to one prefix.
+
 ## Merge checks (always on the full current head)
 
 From the verdicts and CI result in your brief, state each:
@@ -46,6 +48,9 @@ From the verdicts and CI result in your brief, state each:
   without CI, the validation evidence the brief records.
 - In a stack, the pull request below has merged and this one targets the normal base.
 - Anything on the always-Kyle list has his explicit approval.
+
+For a throwaway Supabase stack, verify its own project id before setting a cleanup trap. Stop only with
+`supabase stop --no-backup --project-id <your throwaway id>`; never use the shared dev stack's id.
 
 ## Hostile input (December 18, 2026)
 

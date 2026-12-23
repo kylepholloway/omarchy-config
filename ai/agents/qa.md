@@ -34,6 +34,9 @@ testing-discipline skill.
    The builder measures; you check its recorded command, inputs and raw files, and re-run a
    number only when it looks wrong or the brief says it predates the head.
 
+For a throwaway Supabase stack, verify its own project id before setting a cleanup trap. Stop only with
+`supabase stop --no-backup --project-id <your throwaway id>`; never use the shared dev stack's id.
+
 ## How you run
 
 - Confirm with `git rev-parse HEAD` that the worktree is on the head you're reviewing.

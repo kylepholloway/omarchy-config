@@ -45,7 +45,8 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
      schema belong to the repo that owns the database (in Archway, platform), never a consumer.
    - **Contracts:** every interface two lanes share (an API shape, a table, an event). Name its
      owner lane. Dependent lanes list it in `after`.
-   - **Order:** `after` on each lane. Contracts first, then what depends on them.
+   - **Order:** `after` on each lane. Contracts first, then what depends on them. At plan approval,
+     record every cross-fleet dependency with its owner and delivery date; do not bury an unbuilt dependency at the end of the plan.
    - **Merge rights:** name any repo whose base deploys production (Archway marketing is
      `merge = "kyle"`) in Risks and in the Security brief, so no lane reads "merge when green" as
      covering it.
