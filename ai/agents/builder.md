@@ -29,6 +29,9 @@ in your instructions (UI, data, workflows, bugfix, spike) binds you as much as t
 - If the brief depends on a contract (an API shape, a schema, an event), build against it
   exactly. If the contract is wrong, stop with `Needs lead:`; never change it on your own.
 
+For a throwaway Supabase stack, verify its own project id before setting a cleanup trap. Stop only with
+`supabase stop --no-backup --project-id <your throwaway id>`; never use the shared dev stack's id.
+
 ## While you build
 
 - **One coherent unit per run:** one module with its tests, one slice of a stack, or one complete

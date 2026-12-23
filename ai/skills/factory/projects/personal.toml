@@ -11,6 +11,7 @@ omarchy = "~/Work/Personal"
 [repos.config]
 path = "omarchy-config"
 base = "main"
+gate = ["test ! -d ai/skills/factory/tests || python3 -m unittest discover -s ai/skills/factory/tests"]
 
 [repos.ryan-holloway]
 path = "ryan-holloway"

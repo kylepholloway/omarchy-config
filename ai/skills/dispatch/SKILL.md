@@ -45,7 +45,8 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
      schema belong to the repo that owns the database (in Archway, platform), never a consumer.
    - **Contracts:** every interface two lanes share (an API shape, a table, an event). Name its
      owner lane. Dependent lanes list it in `after`.
-   - **Order:** `after` on each lane. Contracts first, then what depends on them.
+   - **Order:** `after` on each lane. Contracts first, then what depends on them. At plan approval,
+     record every cross-fleet dependency with its owner and delivery date; do not bury an unbuilt dependency at the end of the plan.
    - **Merge rights:** name any repo whose base deploys production (Archway marketing is
      `merge = "kyle"`) in Risks and in the Security brief, so no lane reads "merge when green" as
      covering it.
@@ -97,7 +98,7 @@ branches, the rules file, the tracker) and commit it in omarchy-config.
   run from fleets started December 8 were still alive on vm-ai, four to ten days old and
   invisible in Herdr. When a fleet's lanes are all merged or dropped, start its lead to run
   `$F close` (or close it yourself if the lead is gone). In the hourly check, list processes on
-  both machines whose command line names a worktree of a closed or abandoned fleet, and stop
+  both machines with `pgrep -f <work id>`, returning PIDs only, for worktrees of closed or abandoned fleets. Stop
   them with Kyle's standing OK of December 14 ("keep it tidy as we go").
   Also clear stale temp folders on vm-ai: `/tmp` there is a 7.8 GB RAM disk, and leftover agent
   scratchpads (`/tmp/claude-1001/s/*`) and rehearsal folders filled it to 79% on December 16, 2026,

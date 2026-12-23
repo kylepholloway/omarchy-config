@@ -117,7 +117,9 @@ Agents can't run these; you do, and you refuse to go on when one fails.
   <branch>`. On conflicts, brief the builder to resolve them in place, then `$F commit` with
   that header (you stage; Codex can't). Then `$F bridge`: when the code diff against the base is
   identical at both heads (version lines aside), it carries the approvals and posts the
-  comparison on the PR; otherwise the stages review the new range.
+  comparison on the PR; otherwise the stages review the new range. Before any `carry --force`,
+  read `git show --remerge-diff` for the merge and diff from each step's APPROVED head, not the last fix.
+  Run `carry --force` as its own command, never chained with `ship`.
 - **Commit headers** are 100 characters or fewer; `factory commit` refuses longer ones.
 - **Timing gates** (wall time, memory): run them yourself only when the one-minute load is
   under 8 (`uptime`), in a quiet window with fewer agents running, as five alternating base and
@@ -144,8 +146,10 @@ fixtures and the first live run fails (m233 and the Tags store, December 13, 202
 
 Before the last review stage, `$F update` the lane and run the FULL gate on the merged head, plus
 any new base test that guards a module the lane touches: a base merge can add a test that fails an
-approved lane (census independence, December 21, 2026). A type-only or one-line fix after that may
-use `carry --force --reason` with Dispatch's written OK instead of a full re-approval round.
+approved lane (census independence, December 21, 2026).
+If another lane merges a new base test afterward, run `factory update` and the full gate again before merging.
+Use `carry --force --reason` only under a written OK from Dispatch for this fleet, within the scope
+it states; a product-code line in the merge resolution, or a migration, auth or billing file, means rerunning the reviews.
 
 Before `factory carry` of the workflow stage, check the importers of every changed file, not only
 paths under workflows/: code a workflow imports is workflow code (December 2026, #1283).
@@ -164,6 +168,13 @@ once to start CI (December 21, 2026).
 A QA or review verdict of ESCALATE whose only "Needs orchestrator" ask is a run the sandbox blocks (Node or
 tests that can't spawn git, a network or Docker step) is yours: run it outside the sandbox, check the logs it names, record
 the result in the lane and carry on. Don't wait for Dispatch (December 16, 2026: the lab waited twice on this).
+
+Get migration numbers before the first push; renaming a version already applied to a Supabase preview branch can require closing and reopening the PR to rebuild it.
+
+For a gap in another repo's storage, run the architect before the builder. Read the trigger and publish path, including dispatch guards, before asking Dispatch for a paid or staging proof.
+Cross-fleet asks go after review; label any earlier ask draft.
+
+In Claude-only mode, pass `--model claude` on every launch; when restarting a killed builder, also pass `--step build`.
 
 ## Budget
 
@@ -193,11 +204,12 @@ same-sample replay ready, and name the change in the run plan. And don't let the
 close the work while a paid report and its follow-up decision are still open: ask Dispatch first.
 
 A merge conflict that is only version bumps or goldens is yours to resolve, not a builder's: fix
-it, run the version guard and the full suite, and commit. Codex builders were slower and left
+it, run the version guard and the full suite, and commit with `$F commit` (a plain `git commit` isn't
+recorded as the lane head). Codex builders were slower and left
 goldens stale; `fixtures --update` misses goldens outside run-fixtures, so grep for them.
 
 When Dispatch asks for low Codex effort to save budget, pass `--effort low` to `factory launch`
-for small fix rounds and re-reviews; without it, effort follows the lane's difficulty table
+for small fix rounds and re-reviews, never a High lane's first review; without it, effort follows the lane's difficulty table
 (December 16, 2026).
 
 `status --changes` reads Codex's "weekly N% left" from its panes and logs it. At about 5% left,
@@ -235,7 +247,7 @@ When `$F status` shows the work `[done]` (every lane merged or with Kyle):
    ends your session (and your check-in cron) last.
 
 After close, check both machines for any process whose command line still names one of the
-work's worktrees (`pgrep -fa <work id>`); a Codex sandbox or a hung test run can outlive its
+work's worktrees (`pgrep -f <work id>`, returning PIDs only); a Codex sandbox or a hung test run can outlive its
 agent. Stop them and say so in the summary.
 
 A lane waiting on Kyle's merge keeps the fleet open: close refuses until he merges it.
