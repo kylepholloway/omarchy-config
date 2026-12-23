@@ -219,7 +219,7 @@ every time.
 - Staged contract files bring their import closure: stage the whole `src/<dirs>` they import and
   grep relative imports to prove it. A build blocked on two missing imported files (December 17).
 - Every API the brief names from another lane's message is checked against the file at the pinned
-  base, and every file the brief names outside the repository checkout is copied into `.fleet/context/`; run `ls` on each staged path before launch. The launcher copies earlier results into `.fleet/context/results/`. A build blocked on
+  base, and every file the brief names outside the repository checkout is copied into `.fleet/context/`; run `ls` on each staged path before launch. The launcher copies this lane's earlier results into `.fleet/context/results/`. A build blocked on
   a misnamed export, and on December 18 a build ran four times with its brief file missing.
 
 ## From the dependency cleanup fleet (December 18, 2026)
