@@ -283,7 +283,12 @@ def tell_dispatcher(st, text):
         return False
     there = st.get("dispatcher_host")
     to = f"{there}/{dispatcher}" if there and there != HOST and "/" not in dispatcher else dispatcher
-    r = subprocess.run(["hc", "send", to, text], capture_output=True, text=True, timeout=120)
+    try:
+        r = subprocess.run(["hc", "send", to, text], capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        # Recorded already; the board's inbox still carries it to Dispatch (launch-readiness, December 22).
+        print("factory: hc send to Dispatch timed out; the item stays on the board", file=sys.stderr)
+        return False
     return r.returncode == 0
 
 
