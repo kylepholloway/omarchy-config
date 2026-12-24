@@ -10,10 +10,10 @@
 # for a weekend. Launch refuses Claude agents past the stop, and pauses them while use runs ahead
 # of an even pace from pace_from (at pace_at) to the stop at the weekly reset.
 [budget]
-claude_stop = 99   # Kyle, December 23: "use all 100% before I go to bed" so the week resets for the overnight run; 99 keeps Dispatch alive
-pace_from = 85
-pace_at = "2026-12-19T13:00:00-07:00"
-reset = "2026-12-20T11:00:00-07:00"   # Kyle, December 19: reserve 5% (hard stop 95); Dispatch stretch line 93%, re-anchored at 85% so Codex-first fleets can still get Claude reviews
+claude_stop = 90   # Kyle, December 23 night: week reset; "burn a little hot on claude" but leave him room (10%)
+pace_from = 0
+pace_at = "2026-12-23T22:15:00-07:00"
+reset = "2026-12-27T12:00:00-07:00"   # from /usage: "Resets Dec 27 at 12pm"; even pace 0 to 90 is about 25%/day
 pace_slack = 1                  # Kyle, December 16, 2026: burning too hot; enforce the pace
 
 [claude]
