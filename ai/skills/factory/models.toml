@@ -29,6 +29,7 @@ default = "sonnet"
 default = "sonnet"
 architect = "opus"
 ruling = "opus"
+security = "opus"   # the dispatch skill says medium gets Opus for Security; it was missing here (Dec 24, #1484 ran on Sonnet)
 [claude.difficulty.hard]
 default = "sonnet"
 reviewer = "opus"
