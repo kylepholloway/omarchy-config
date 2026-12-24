@@ -564,12 +564,15 @@ def claude_weekly_used(max_age=600):
         time.sleep(wait)
         screen = subprocess.run(["hc", "read", addr, "--lines", "0"], capture_output=True, text=True, timeout=20).stdout
         subprocess.run(["hc", "keys", addr, "esc"], capture_output=True, timeout=20)
-        m = re.search(r"Current week \(all models\)[^\n]*\n[^\n]*?(\d+)% used", screen)
+        # The probe reads its whole scrollback: take the LAST reading, not the first (an old one
+        # from before a weekly reset read 95% and refused launches, Dec 24, 2026).
+        hits = re.findall(r"Current week \(all models\)[^\n]*\n[^\n]*?(\d+)% used", screen)
+        m = hits[-1] if hits else None
         if m:
             break
     if not m:
         return None
-    used = int(m.group(1))
+    used = int(m)
     write_json(cache, {"used": used, "at": time.time()})
     return used
 
