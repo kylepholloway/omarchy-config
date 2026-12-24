@@ -127,6 +127,8 @@ def run_difficulty(ls, step):
     d = DIFFICULTIES.index(difficulty_of(ls))
     if step["id"] in ("ruling", "debug"):
         return DIFFICULTIES[max(d, 1)]
+    if step.get("role") == "security" and size_of(ls.get("size")) == "high":
+        return DIFFICULTIES[d]  # High lanes keep their Security model on re-checks (Dispatch, Dec 24, 2026)
     again = (step["id"] == "build" and ls.get("round", 0) > 0) or (step.get("review") and run_number(ls, step["id"]) > 0)
     return DIFFICULTIES[max(d - 1, 0) if again else d]
 
