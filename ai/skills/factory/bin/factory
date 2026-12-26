@@ -40,6 +40,7 @@ Close preserves moved lanes and other dropped lanes without proof of a clean, me
 Ship resets an older Security changes verdict to waiting after only factory base merges;
 Security must review the new head, including any merge conflict resolutions.
 """
+import contextlib
 import sys as _sys
 # Apple's python3 (3.9) has no tomllib: re-run under a newer Python when one is installed.
 if _sys.version_info < (3, 11):
@@ -1185,14 +1186,16 @@ def available_mb():
     return 1 << 20  # no /proc (macOS): don't wait
 
 
-def run_gate(w, d, cmds, cwd, tag):
+def run_gate(w, d, cmds, cwd, tag, lock=False):
     """Run gate or setup commands one by one, each into its own log; stop at the first failure.
-    Never through a pipe: the exit code is the command's own (a `| tail` once hid a failure)."""
+    Never through a pipe: the exit code is the command's own (a `| tail` once hid a failure).
+    With lock, each command takes heavy.lock on its own, so other fleets' gates run between them:
+    holding it across all five platform commands kept ten gates waiting 35 minutes (December 26)."""
     logs = d / "gates"
     logs.mkdir(exist_ok=True)
     for i, cmd in enumerate(cmds, 1):
         path = logs / f"{tag}-{i}.log"
-        with open(path, "w") as f:
+        with open(path, "w") as f, (heavy_lock(w, d.name) if lock else contextlib.nullcontext()):
             f.write(f"$ {cmd}\n")
             f.flush()
             r = subprocess.run(cmd, shell=True, cwd=str(cwd), stdout=f, stderr=subprocess.STDOUT, timeout=3600)
@@ -1368,20 +1371,20 @@ def prepush(w, d, ls, repo, wt, full):
             shutil.move(str(item), str(dest if not dest.exists() else Path(str(dest) + ".recovered")))
         aside.rmdir()
     moved = []
-    # Take the lock first, so files are aside only while the gate runs, not while it waits.
-    with heavy_lock(w, d.name):
-        try:
-            aside.mkdir(exist_ok=True)
-            for name in (".fleet", ".factory", "PR_BODY.md"):
-                if (Path(wt) / name).exists():
-                    shutil.move(str(Path(wt) / name), str(aside / name))
-                    moved.append(name)
-            run_gate(w, d, cmds, wt, f"prepush-{full[:9]}")
-        finally:
-            for name in moved:
-                shutil.move(str(aside / name), str(Path(wt) / name))
-            if aside.exists() and not any(aside.iterdir()):
-                aside.rmdir()
+    # heavy.lock is taken per command inside run_gate (December 26), so the files stay aside for
+    # the whole gate, waits included; they come back in the finally.
+    try:
+        aside.mkdir(exist_ok=True)
+        for name in (".fleet", ".factory", "PR_BODY.md"):
+            if (Path(wt) / name).exists():
+                shutil.move(str(Path(wt) / name), str(aside / name))
+                moved.append(name)
+        run_gate(w, d, cmds, wt, f"prepush-{full[:9]}", lock=True)
+    finally:
+        for name in moved:
+            shutil.move(str(aside / name), str(Path(wt) / name))
+        if aside.exists() and not any(aside.iterdir()):
+            aside.rmdir()
     ls["prepush"] = {"sha": full, "ok": True, "ran": cmds, "at": now()}
     write_json(d / "state.json", ls)
     if cmds:

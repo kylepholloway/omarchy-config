@@ -127,6 +127,33 @@ class FactoryTests(unittest.TestCase):
                                                 cwd=cwd, effort=None))
         return self.state()
 
+    def test_run_gate_takes_heavy_lock_per_command(self):
+        events = []
+
+        class FakeLock:
+            def __init__(self, w, lane):
+                pass
+
+            def __enter__(self):
+                events.append("lock")
+
+            def __exit__(self, *exc):
+                events.append("unlock")
+                return False
+
+        d = self.root / "lane"
+        d.mkdir()
+        with patch.object(self.f, "heavy_lock", FakeLock), patch.object(self.f.subprocess, "run", return_value=subprocess.CompletedProcess("true", 0)):
+            self.f.run_gate({}, d, ["true", "true", "true"], self.root, "prepush-test", lock=True)
+        self.assertEqual(events, ["lock", "unlock"] * 3)
+
+    def test_run_gate_without_lock_takes_none(self):
+        d = self.root / "lane2"
+        d.mkdir()
+        with patch.object(self.f, "heavy_lock", side_effect=AssertionError("lock taken")), \
+                patch.object(self.f.subprocess, "run", return_value=subprocess.CompletedProcess("true", 0)):
+            self.f.run_gate({}, d, ["true"], self.root, "setup-test")
+
     def test_add_lane_builds_with_saved_in_plan_and_state(self):
         with patch.object(self.f, "cmd_render"), patch.object(self.f.sys, "argv", [
             "factory", "add-lane", "test/work", "lane", "--title", "Lane", "--repo", "repo", "--builds-with", "claude"
