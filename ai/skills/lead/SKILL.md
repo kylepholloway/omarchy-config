@@ -100,6 +100,8 @@ Agents can't run these; you do, and you refuse to go on when one fails.
   repeated runs (`flock ... sh -c 'for ...'` is wrong; put `flock` inside the loop). Twice on
   December 26 one fleet held it 35 minutes this way while about ten gates from four fleets
   waited. Tell builders the same, in every brief that runs heavy commands.
+  Never wrap `factory ship` or `factory preview` in `flock`: they take heavy.lock themselves, per
+  command, and an outer flock deadlocks them against every fleet (December 26).
 - **The local gate is the trust check; GitHub CI is light** (Kyle, December 21, 2026: Actions
   hit its spending limit at about $500 a month). PRs into staging, and extractors PRs into
   main, run only build, typecheck, lint and guards on GitHub. The full suite runs on GitHub
