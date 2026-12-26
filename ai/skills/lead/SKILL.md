@@ -96,6 +96,10 @@ Agents can't run these; you do, and you refuse to go on when one fails.
   running, vm-ai (15 GB, 6 cores) ran out of memory and a test was killed (December 16).
   Timing measured while other suites run isn't trustworthy anyway. A gate queued on the lock
   behind other fleets can sit silent for 10 minutes or more: wait for it, and never start a second copy.
+  Take the lock around one command, never around a loop, a script that runs many steps, or
+  repeated runs (`flock ... sh -c 'for ...'` is wrong; put `flock` inside the loop). Twice on
+  December 26 one fleet held it 35 minutes this way while about ten gates from four fleets
+  waited. Tell builders the same, in every brief that runs heavy commands.
 - **The local gate is the trust check; GitHub CI is light** (Kyle, December 21, 2026: Actions
   hit its spending limit at about $500 a month). PRs into staging, and extractors PRs into
   main, run only build, typecheck, lint and guards on GitHub. The full suite runs on GitHub
