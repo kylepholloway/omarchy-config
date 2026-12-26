@@ -1657,7 +1657,12 @@ def cmd_ship(a):
         log(w, f"{a.lane}: CI green at {head[:9]} and the body refreshed; Security next")
     elif sh["status"] == "green":
         if merge_owner(repo, ls, plan_lane(w, a.lane)) == "lead":
-            gh(wt, "pr", "merge", pr, "--squash", "--delete-branch", "--match-head-commit", full)
+            # The squash commit takes the PR's title and the builder's text, not GitHub's default (every
+            # commit message on the branch): release-please reads it, and a stale fixup message once
+            # would have published a claim the PR had dropped (extractors#1269, Dec 26).
+            title = gh(wt, "pr", "view", pr, "--json", "title", "-q", ".title")
+            gh(wt, "pr", "merge", pr, "--squash", "--delete-branch", "--match-head-commit", full,
+               "--subject", f"{title} (#{pr})", "--body", intro)
             if sh.get("body") != digest:
                 # The final record as a comment: a body edit, even after the merge, starts a CI run
                 # on some repos, which then fails against the merged base and marks the PR red.
