@@ -107,6 +107,13 @@ Agents can't run these; you do, and you refuse to go on when one fails.
   re-review locally; push once when only Security is left, and once more only for Security's
   fixes. Never push to show a reviewer work in progress, and never push a one-line fix on its
   own while another fix is pending. Never close and reopen a PR to rerun CI without a reason.
+  Aim for about one CI run per PR (December 2026 averaged 1.5 to 2.1, at about 16 minutes a
+  run on platform, 24 on workflows, 25 on gateway and 7 on extractors). Collect every stage's
+  findings into one fix round before pushing. Bundle small related changes into one lane
+  instead of opening several PRs. Write the PR title and body before the first push: in
+  extractors an edit starts another run. Read a failed job's log before re-running it, and
+  re-run only the failed jobs. At most one extractors release a day (about 31 minutes each).
+  (CI cost audit, December 26, 2026.)
 - **Never pipe a gate into `tail` or `head` before `&&`.** Redirect to a log and check the exit
   code (a piped `&&` once opened a PR with a failing test).
 - **CI green before Security, and the body refreshed.** When only Security is left, `factory
