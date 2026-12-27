@@ -1148,8 +1148,10 @@ class heavy_lock:
     gates and a third suite ran at once there on December 22 and filled memory and swap; ship
     hadn't taken the lock the leads' own suites used. Waits for the lock, then for 2 GB of memory."""
 
-    def __init__(self, w, lane):
-        self.w, self.lane, self.f = w, lane, None
+    def __init__(self, w, lane, arrived=None):
+        # arrived: a gate's first arrival time, kept for its later commands so each one keeps its
+        # place in line instead of queueing behind every job that came after it.
+        self.w, self.lane, self.f, self.arrived = w, lane, None, arrived
 
     def __enter__(self):
         path = HOME / "heavy.lock"
@@ -1160,7 +1162,7 @@ class heavy_lock:
         # waited 60 minutes while shorter jobs that arrived later kept taking the lock. Each waiter
         # leaves a ticket in heavy.queue/ and takes the lock only when no older live ticket is left.
         queue = HOME / "heavy.queue"
-        self.ticket = queue / f"{time.time_ns()}-{os.getpid()}"
+        self.ticket = queue / f"{self.arrived or time.time_ns()}-{os.getpid()}"
         said = False
         try:
             queue.mkdir(exist_ok=True)
@@ -1247,9 +1249,10 @@ def run_gate(w, d, cmds, cwd, tag, lock=False):
     holding it across all five platform commands kept ten gates waiting 35 minutes (December 26)."""
     logs = d / "gates"
     logs.mkdir(exist_ok=True)
+    arrived = time.time_ns()  # every command of this gate keeps the gate's place in line
     for i, cmd in enumerate(cmds, 1):
         path = logs / f"{tag}-{i}.log"
-        with open(path, "w") as f, (heavy_lock(w, d.name) if lock else contextlib.nullcontext()):
+        with open(path, "w") as f, (heavy_lock(w, d.name, arrived) if lock else contextlib.nullcontext()):
             f.write(f"$ {cmd}\n")
             f.flush()
             r = subprocess.run(cmd, shell=True, cwd=str(cwd), stdout=f, stderr=subprocess.STDOUT, timeout=3600)

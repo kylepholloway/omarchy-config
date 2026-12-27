@@ -130,9 +130,11 @@ class FactoryTests(unittest.TestCase):
     def test_run_gate_takes_heavy_lock_per_command(self):
         events = []
 
+        arrivals = []
+
         class FakeLock:
-            def __init__(self, w, lane):
-                pass
+            def __init__(self, w, lane, arrived=None):
+                arrivals.append(arrived)
 
             def __enter__(self):
                 events.append("lock")
@@ -146,6 +148,8 @@ class FactoryTests(unittest.TestCase):
         with patch.object(self.f, "heavy_lock", FakeLock), patch.object(self.f.subprocess, "run", return_value=subprocess.CompletedProcess("true", 0)):
             self.f.run_gate({}, d, ["true", "true", "true"], self.root, "prepush-test", lock=True)
         self.assertEqual(events, ["lock", "unlock"] * 3)
+        self.assertEqual(len(set(arrivals)), 1)  # every command keeps the gate's place in line
+        self.assertIsNotNone(arrivals[0])
 
     def test_heavy_lock_waits_for_older_live_ticket_and_skips_dead_ones(self):
         (self.f.HOME / "heavy.lock").parent.mkdir(parents=True, exist_ok=True)
