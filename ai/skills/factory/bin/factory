@@ -1419,6 +1419,11 @@ def prepush(w, d, ls, repo, wt, full):
     # The factory's untracked files (.fleet/, .factory/, PR_BODY.md) aren't the repo's: a formatter
     # check over the tree failed on them (82 files on f699). Set them aside for the gate only.
     aside = Path(str(wt) + ".factory-aside")
+    # The reverse of launch's check: an agent working in this worktree would lose its brief and
+    # context while they're aside.
+    running = [s["id"] for s in ls.get("steps", []) if s.get("status") == "running"]
+    if running:
+        die(f"{d.name}: {running[0]} is still running in this worktree; gate or ship after it ends")
     # A run stopped while its files were aside left them there: put them back first, never delete
     # them (sign-up, December 23: a stopped queued ship, then the next ship's rmtree lost a lane's
     # .fleet logs). A name already back in the worktree wins; the stale copy is kept beside it.
@@ -2124,6 +2129,12 @@ def cmd_launch(a):
         # Without a worktree the agent once started in the group root, which is not a repo (catalog lessons).
         die(f"{a.lane}: no worktree on disk yet: run `factory worktree {a.work} {a.lane}` first")
     cwd = Path(a.cwd or ls.get("worktree") or p["root"]).expanduser()
+    # A gate or ship sets the factory's files (.fleet, .factory, PR_BODY.md) aside for the whole run,
+    # lock waits included: an agent launched meanwhile finds its brief and context gone (parity,
+    # December 27: a review read an empty worktree while the lane's gate waited for heavy.lock).
+    if ls.get("worktree") and Path(str(Path(ls["worktree"]).expanduser()) + ".factory-aside").exists():
+        die(f"{a.lane}: its gate or ship is running (the factory's files are set aside until it ends); "
+            "launch when it finishes")
     inbox = cwd / ".factory"
     inbox.mkdir(exist_ok=True)
     common = exclude_in(cwd, ".factory/", ".fleet/", "/PR_BODY.md")
