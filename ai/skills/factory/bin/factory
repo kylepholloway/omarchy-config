@@ -1783,6 +1783,19 @@ def cmd_commit(a):
     print(f"{a.lane}: head {head[:9]} {header}")
 
 
+def cmd_gate(a):
+    """factory gate <work> <lane>: run the lane's full pre-push gate on its head now, under
+    heavy.lock, and record it, so a small lane's final review can cite it and ship doesn't run it
+    again. A suite run through `factory heavy` records nothing: on December 26 ship reran a full gate
+    a lead had just passed that way."""
+    w, st, d, ls, p, repo, wt = lane_ctx(a)
+    full = git(wt, "rev-parse", "HEAD")
+    if ls.get("head") and ls["head"] != full:
+        die(f"the worktree is at {full[:9]}, not the lane's head {ls['head'][:9]}")
+    prepush(w, d, ls, repo, wt, full)
+    print(f"{a.lane}: pre-push gate passed at {full[:9]}; logs in {d / 'gates'}")
+
+
 def cmd_gate_record(a):
     """Record a pre-push gate that ran on another machine (December 12, 2026: extractors gates moved to
     the homelab because ten lanes' suites overloaded the Mac). The log must show the gate ran on this
@@ -1868,6 +1881,12 @@ def cmd_update(a):
     ls["head"] = git(wt, "rev-parse", "HEAD")
     write_json(d / "state.json", ls)
     log(w, f"{a.lane}: merged {base} at {ls['head'][:9]}")
+    # A base that changed the dependencies leaves the old ones installed: on December 26 an
+    # extractors pin bump made one 16-minute gate fail three times for nothing. Rerun the setup.
+    changed = git(wt, "diff", "--name-only", "HEAD^1", "HEAD").splitlines()
+    if repo.get("setup") and any(re.search(r"(^|/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|uv\.lock|poetry\.lock|Cargo\.lock|go\.sum)$", f) for f in changed):
+        log(w, f"{a.lane}: the merge changed a lockfile; rerunning the project setup")
+        run_gate(w, d, repo.get("setup", []), Path(wt), f"setup-{a.lane}-update")
     print(f"{a.lane}: head {ls['head'][:9]} ({msg}); next: factory bridge {a.work} {a.lane}")
 
 
@@ -3350,6 +3369,8 @@ def main():
     s.add_argument("work"); s.add_argument("lane"); s.add_argument("step"); s.add_argument("--head", required=True)
     s.add_argument("--ruling", required=True); s.add_argument("--by", default="Dispatch")
     s.set_defaults(f=cmd_resolve)
+    s = sub.add_parser("gate", help="run and record the lane's full pre-push gate on its head now")
+    s.add_argument("work"); s.add_argument("lane"); s.set_defaults(f=cmd_gate)
     s = sub.add_parser("gate-record", help="record a pre-push gate run on another machine, from its log")
     s.add_argument("work"); s.add_argument("lane"); s.add_argument("log"); s.add_argument("--machine", default="vm-ai")
     s.set_defaults(f=cmd_gate_record)

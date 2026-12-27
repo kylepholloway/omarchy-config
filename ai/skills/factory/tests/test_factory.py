@@ -233,7 +233,9 @@ class FactoryTests(unittest.TestCase):
 
     def test_qa_default_still_codex(self):
         self.make_lane("claude")
-        qa = next(s for s in self.launch("qa")["steps"] if s["id"] == "qa")
+        real = self.f.models()
+        with patch.object(self.f, "models", return_value={**real, "fixed": {}}):  # no temporary override
+            qa = next(s for s in self.launch("qa")["steps"] if s["id"] == "qa")
         self.assertEqual(qa["model"], "codex")
 
     def test_peer_same_model_without_reason_refused(self):

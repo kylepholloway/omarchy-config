@@ -147,7 +147,8 @@ brief's requirement in a sentence or two, never the builder's own explanation), 
 result for that head, and the contracts. Ask for a verdict at that full sha.
 
 On a small lane the peer review is the last stage, and the reviewer approves only once the gate
-has passed on that head. Run the full local gate first and put its logs in the brief; when the
+has passed on that head. Run `factory gate <work> <lane>` first (it records the run, so ship
+won't repeat it; a suite run through `factory heavy` records nothing) and put its logs in the brief; when the
 project's rules also want CI green, ship before the review and include the CI run. On December 26
 two small lanes came back ESCALATE with no code findings, only missing gate evidence.
 
