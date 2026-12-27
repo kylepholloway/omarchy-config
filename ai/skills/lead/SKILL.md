@@ -109,6 +109,11 @@ Agents can't run these; you do, and you refuse to go on when one fails.
   before pushing is what proves the lane. In workflows, a lane that touches storage, migrations'
   contract or the Temporal activities the contract suite exercises also runs that suite locally
   (`factory heavy --`, one at a time: fixed ports) and records it in the PR body.
+- **Migration versions are stamped at merge, never claimed.** Several fleets add migrations to
+  one repo at once. Just before merging, rename yours to the current UTC time
+  (`date -u +%Y%m%d%H%M%S`), update references, rerun the migration tests and check it's newer than
+  the last migration on the base. A rename-only change carries its approvals. On December 26 four
+  platform fleets claimed numbers by hand and two pairs collided.
 - **Push as rarely as you can.** Every push spends Actions minutes. Finish every fix round and
   re-review locally; push once when only Security is left, and once more only for Security's
   fixes. Never push to show a reviewer work in progress, and never push a one-line fix on its
