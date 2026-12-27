@@ -5,6 +5,10 @@
 # December 3 to 6 Codex Security override lapsed at the reset, and Archway's rules put Security on
 # Claude (Opus).
 [fixed]
+# Dispatch, December 26 night: Codex hit 10% of its week a day after its reset (pace 3%) while
+# Claude sat at 26% the day before its own reset. QA moves to Claude until the Claude reset on
+# December 27, 12pm; remove this line then and rebalance.
+qa = "claude"
 
 # Claude's weekly budget. Weekdays: stop at 90% (Kyle, December 3, 2026); he may release the rest
 # for a weekend. Launch refuses Claude agents past the stop, and pauses them while use runs ahead
