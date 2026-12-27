@@ -146,6 +146,11 @@ The head sha and range: `git diff <base>..<head sha>`. What the builder was aske
 brief's requirement in a sentence or two, never the builder's own explanation), the gate
 result for that head, and the contracts. Ask for a verdict at that full sha.
 
+On a small lane the peer review is the last stage, and the reviewer approves only once the gate
+has passed on that head. Run the full local gate first and put its logs in the brief; when the
+project's rules also want CI green, ship before the review and include the CI run. On December 26
+two small lanes came back ESCALATE with no code findings, only missing gate evidence.
+
 ## Security
 
 Last, after CI is green at the head and `factory ship` refreshed the body. The full record by
