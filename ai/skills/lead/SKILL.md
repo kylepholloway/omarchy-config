@@ -92,15 +92,15 @@ Agents can't run these; you do, and you refuse to go on when one fails.
   Run full suites and gates on the homelab when the lead runs on the Mac: with agents working,
   the Mac's load reached 14 and timed out tests that pass alone (December 14).
   On the homelab, wrap every full suite, performance or timing run and big corpus job in
-  `flock ~/.factory/heavy.lock <command>`, and tell builders to do the same: with five fleets
+  `factory heavy -- <command>` (it takes `~/.factory/heavy.lock` first come, first served; bare `flock` wakes waiters in no order, and on December 26 a full gate waited 60 minutes while later short jobs kept jumping it), and tell builders to do the same: with five fleets
   running, vm-ai (15 GB, 6 cores) ran out of memory and a test was killed (December 16).
   Timing measured while other suites run isn't trustworthy anyway. A gate queued on the lock
   behind other fleets can sit silent for 10 minutes or more: wait for it, and never start a second copy.
   Take the lock around one command, never around a loop, a script that runs many steps, or
-  repeated runs (`flock ... sh -c 'for ...'` is wrong; put `flock` inside the loop). Twice on
+  repeated runs (`factory heavy -- sh -c 'for ...'` is wrong; put it inside the loop). Twice on
   December 26 one fleet held it 35 minutes this way while about ten gates from four fleets
   waited. Tell builders the same, in every brief that runs heavy commands.
-  Never wrap `factory ship` or `factory preview` in `flock`: they take heavy.lock themselves, per
+  Never wrap `factory ship` or `factory preview` in `factory heavy` or `flock`: they take heavy.lock themselves, per
   command, and an outer flock deadlocks them against every fleet (December 26).
 - **The local gate is the trust check; GitHub CI is light** (Kyle, December 21, 2026: Actions
   hit its spending limit at about $500 a month). PRs into staging, and extractors PRs into
@@ -108,7 +108,7 @@ Agents can't run these; you do, and you refuse to go on when one fails.
   only on staging-to-main promotions and the extractors release PR. So the full suite you run
   before pushing is what proves the lane. In workflows, a lane that touches storage, migrations'
   contract or the Temporal activities the contract suite exercises also runs that suite locally
-  (`flock ~/.factory/heavy.lock`, one at a time: fixed ports) and records it in the PR body.
+  (`factory heavy --`, one at a time: fixed ports) and records it in the PR body.
 - **Push as rarely as you can.** Every push spends Actions minutes. Finish every fix round and
   re-review locally; push once when only Security is left, and once more only for Security's
   fixes. Never push to show a reviewer work in progress, and never push a one-line fix on its

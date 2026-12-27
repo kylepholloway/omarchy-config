@@ -147,6 +147,29 @@ class FactoryTests(unittest.TestCase):
             self.f.run_gate({}, d, ["true", "true", "true"], self.root, "prepush-test", lock=True)
         self.assertEqual(events, ["lock", "unlock"] * 3)
 
+    def test_heavy_lock_waits_for_older_live_ticket_and_skips_dead_ones(self):
+        (self.f.HOME / "heavy.lock").parent.mkdir(parents=True, exist_ok=True)
+        (self.f.HOME / "heavy.lock").touch()
+        queue = self.f.HOME / "heavy.queue"
+        queue.mkdir()
+        dead = queue / "1-999999999"  # an older ticket whose process is gone
+        dead.write_text("dead\n")
+        older = queue / f"2-{os.getpid()}"  # an older ticket that is still alive
+        older.write_text("alive\n")
+        sleeps = []
+
+        def fake_sleep(_s):
+            sleeps.append(_s)
+            older.unlink()  # the older job finishes while we wait
+
+        with patch.object(self.f.time, "sleep", side_effect=fake_sleep), patch.object(self.f, "available_mb", return_value=8192):
+            with self.f.heavy_lock(None, "lane") as lock:
+                self.assertFalse(dead.exists())
+                self.assertTrue(lock.ticket.exists())
+                ticket = lock.ticket
+        self.assertEqual(len(sleeps), 1)
+        self.assertFalse(ticket.exists())
+
     def test_run_gate_without_lock_takes_none(self):
         d = self.root / "lane2"
         d.mkdir()

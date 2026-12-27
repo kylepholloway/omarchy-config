@@ -1156,12 +1156,34 @@ class heavy_lock:
         if not path.exists():
             return self  # a machine without the lock (the Mac) runs as before
         import fcntl
-        self.f = open(path, "a")
+        # First come, first served: flock wakes waiters in no order, and on December 26 a full gate
+        # waited 60 minutes while shorter jobs that arrived later kept taking the lock. Each waiter
+        # leaves a ticket in heavy.queue/ and takes the lock only when no older live ticket is left.
+        queue = HOME / "heavy.queue"
+        self.ticket = queue / f"{time.time_ns()}-{os.getpid()}"
+        said = False
+        try:
+            queue.mkdir(exist_ok=True)
+            self.ticket.write_text(f"{self.lane or ''}\n")
+        except OSError:  # a sandbox that can't write there (Codex) falls back to the plain lock
+            self.ticket = None
+        while self.ticket:
+            mine = ticket_order(self.ticket)
+            older = [t for t in queue.iterdir() if ticket_order(t) < mine and ticket_alive(t)]
+            if not older:
+                break
+            if not said:
+                if self.w:
+                    log(self.w, f"{self.lane}: pre-push gate waiting for heavy.lock")
+                print(f"waiting for heavy.lock ({len(older)} ahead in line)", flush=True)
+                said = True
+            time.sleep(5)
+        self.f = open(path, "r")
         try:
             fcntl.flock(self.f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            log(self.w, f"{self.lane}: pre-push gate waiting for heavy.lock")
-            print("waiting for heavy.lock (another full suite is running)", flush=True)
+            if not said:
+                print("waiting for heavy.lock (another full suite is running)", flush=True)
             fcntl.flock(self.f, fcntl.LOCK_EX)
         for _ in range(60):  # up to 30 minutes for memory to come back
             if available_mb() >= 2048:
@@ -1173,7 +1195,39 @@ class heavy_lock:
     def __exit__(self, *exc):
         if self.f:
             self.f.close()  # closing releases the lock
+        if getattr(self, "ticket", None):
+            self.ticket.unlink(missing_ok=True)
         return False
+
+
+def ticket_order(t):
+    """A ticket's place in line: its arrival time in nanoseconds, then its process id."""
+    try:
+        return tuple(int(x) for x in t.name.split("-", 1))
+    except ValueError:
+        return (0, 0)
+
+
+def ticket_alive(t):
+    """A ticket whose process is gone (killed, crashed) no longer holds its place; remove it."""
+    try:
+        os.kill(int(t.name.rsplit("-", 1)[1]), 0)
+        return True
+    except (ValueError, ProcessLookupError):
+        t.unlink(missing_ok=True)
+        return False
+    except PermissionError:
+        return True
+
+
+def cmd_heavy(a):
+    """factory heavy -- <command>: run one heavy command under heavy.lock, first come, first served.
+    Leads and builders use it in place of `flock ~/.factory/heavy.lock <command>`."""
+    cmd = a.command[1:] if a.command[:1] == ["--"] else a.command
+    if not cmd:
+        die("factory heavy -- <command>")
+    with heavy_lock(None, a.label or os.path.basename(os.getcwd())):
+        sys.exit(subprocess.run(cmd).returncode)
 
 
 def available_mb():
@@ -3247,6 +3301,7 @@ def main():
     s = sub.add_parser("render"); s.add_argument("work"); s.set_defaults(f=cmd_render)
     s = sub.add_parser("approve"); s.add_argument("work"); s.set_defaults(f=cmd_approve)
     s = sub.add_parser("ls"); s.set_defaults(f=cmd_ls)
+    s = sub.add_parser("heavy"); s.add_argument("--label"); s.add_argument("command", nargs=argparse.REMAINDER); s.set_defaults(f=cmd_heavy)
     s = sub.add_parser("status"); s.add_argument("work"); s.add_argument("--json", action="store_true")
     s.add_argument("--changes", action="store_true", help="only lanes that changed since the last --changes; 'no change' otherwise")
     s.set_defaults(f=cmd_status)
