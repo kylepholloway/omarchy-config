@@ -38,7 +38,8 @@ base = "staging"                 # merging deploys staging
 merge = "lead"
 gate = "ci"
 setup = ["pnpm install --frozen-lockfile"]       # next build needs Doppler; the gate below doesn't
-prepush = ["pnpm lint", "pnpm typecheck", "pnpm format:check", "pnpm test:server", "pnpm test:unit"]
+# typecheck without the incremental cache: pnpm typecheck passed from a stale .tsbuildinfo while CI failed (PR #1568).
+prepush = ["pnpm lint", "pnpm exec tsc --noEmit --incremental false", "pnpm format:check", "pnpm test:server", "pnpm test:unit"]
 preview = { vercel = "archway-platform", bypass_env = "VERCEL_BYPASS_PLATFORM" }   # factory preview: the PR's Vercel preview
 # Migration lanes test against a throwaway local Supabase on vm-ai (rootless Docker for agent,
 # December 3, 2026; agent is never in the docker group, ADR-0059). The lead runs it, not the builder:
@@ -66,6 +67,14 @@ preview = { vercel = "archway-platform", bypass_env = "VERCEL_BYPASS_PLATFORM" }
 # A lane whose migration needs a drain or a worker switch holds its merge; briefs never say "applied by hand".
 # Platform owns the engine schema: column renames and engine tables are platform lanes, never workflows lanes
 # (rename fleet, December 19, 2026).
+
+[repos.platform-main]
+path = "archway-platform"
+base = "main"                    # production: hotfix PRs only (MFA hotfix, December 27, 2026)
+merge = "kyle"
+gate = "ci"
+setup = ["pnpm install --frozen-lockfile"]
+prepush = ["pnpm lint", "pnpm exec tsc --noEmit --incremental false", "pnpm format:check", "pnpm test:server", "pnpm test:unit"]
 
 [repos.workflows]
 path = "archway-workflows"
