@@ -1442,8 +1442,14 @@ def prepush(w, d, ls, repo, wt, full):
             shutil.move(str(aside / name), str(Path(wt) / name))
         if aside.exists() and not any(aside.iterdir()):
             aside.rmdir()
-    ls["prepush"] = {"sha": full, "ok": True, "ran": cmds, "at": now()}
-    write_json(d / "state.json", ls)
+    # The gate can take an hour, and reviews recorded meanwhile land in state.json: reload it
+    # rather than write back the copy loaded before the gate (December 26: a gate run overwrote a
+    # lane's QA and peer approvals). The caller's dict is refreshed in place.
+    fresh = read_json(d / "state.json")
+    fresh["prepush"] = {"sha": full, "ok": True, "ran": cmds, "at": now()}
+    write_json(d / "state.json", fresh)
+    ls.clear()
+    ls.update(fresh)
     if cmds:
         log(w, f"{d.name}: pre-push gate passed at {full[:9]} ({len(cmds)} commands)")
 

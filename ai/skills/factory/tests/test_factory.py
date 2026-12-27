@@ -548,6 +548,23 @@ class FactoryTests(unittest.TestCase):
         self.assertFalse(any("fetch" in c or "worktree" in c for c in self.calls))
         self.assertFalse(Path(str(self.repo) + ".factory-aside").exists())
 
+    def test_prepush_keeps_approvals_recorded_while_the_gate_ran(self):
+        ls = self.make_lane()
+        d = self.w / "lanes" / "lane"
+        head = ls["head"]
+
+        def gate(w, dd, cmds, cwd, tag, lock=False):  # a review lands in state.json mid-gate
+            st = self.f.read_json(d / "state.json")
+            st["steps"][0]["recorded_mid_gate"] = True
+            self.f.write_json(d / "state.json", st)
+
+        with patch.object(self.f, "dirty", return_value=False), patch.object(self.f, "git", side_effect=lambda wt, *a, **k: head if a[:1] == ("rev-parse",) else ""), patch.object(self.f, "run_gate", side_effect=gate):
+            self.f.prepush(self.w, d, ls, self.project["repos"]["repo"], str(self.repo), head)
+        saved = self.f.read_json(d / "state.json")
+        self.assertTrue(saved["steps"][0].get("recorded_mid_gate"))
+        self.assertEqual(saved["prepush"]["sha"], head)
+        self.assertTrue(ls["steps"][0].get("recorded_mid_gate"))  # the caller sees the fresh state
+
     def test_update_refuses_unverifiable_cleanliness(self):
         self.make_lane()
         with patch.object(self.f, "dirty", return_value=None), self.assertRaises(SystemExit):
