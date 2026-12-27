@@ -2032,8 +2032,14 @@ def cmd_launch(a):
             ls["builder"] = planned_builder
         ls["builds_with"] = planned_builder
 
+    # A split peer review (Dispatch, December 26): a lane built on one model and fixed on the other
+    # has no model that didn't write some of it, so each model reviews the commits the other wrote.
+    # --author names who wrote the range in the brief; the cross-model rule checks against it.
+    author = getattr(a, "author", None) if step.get("role") == PEER_ROLE else None
+    if author:
+        log(w, f"{a.lane}: {step['id']} is a split review of {author}-written commits")
     model = a.model or (ls["builder"] if a.same_model and step.get("role") != "security"
-                        else step_model(step, ls["builder"]))
+                        else step_model(step, author or ls["builder"]))
     if model == "claude":
         used = claude_weekly_used()
         stop, pace = claude_budget()
@@ -2047,7 +2053,7 @@ def cmd_launch(a):
 
     # The cross-model rule: the peer review never runs on the model that built the lane.
     # Lanes planned before QA and Security had fixed models carry the old choice; use today's.
-    if step.get("role") == PEER_ROLE and model == ls["builder"]:
+    if step.get("role") == PEER_ROLE and model == (author or ls["builder"]):
         if not a.same_model:
             die(f"{a.lane}: {step['id']} would run on {model}, the builder's model; the peer review runs on "
                 f"{OTHER[ls['builder']]}. Only Kyle can waive this, for one run: --same-model \"<his reason>\"")
@@ -3310,6 +3316,7 @@ def main():
     s.add_argument("--step"); s.add_argument("--cwd"); s.add_argument("--model", choices=list(OTHER))
     s.add_argument("--force", action="store_true"); s.add_argument("--no-wait", action="store_true")
     s.add_argument("--evidence-only", action="store_true", help="a build run that only gathers evidence (real-flow runs, measurements) and changes no tracked file: it doesn't make its model the lane's builder")
+    s.add_argument("--author", choices=["claude", "codex"], help="peer review only: the model that wrote the commit range in the brief (a split review of a lane built on one model and fixed on the other); the review runs on the other model")
     s.add_argument("--same-model", metavar="REASON", help="use the builder's model for this run, except Security, which keeps its own model (unless --model is set); peer review requires Kyle's reason")
     s.add_argument("--effort", choices=["low", "medium", "high"], help="Codex only: this run's effort, overriding the difficulty table (to save budget on small fixes)")
     s.set_defaults(f=cmd_launch)

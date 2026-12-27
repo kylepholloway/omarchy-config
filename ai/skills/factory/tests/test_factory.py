@@ -115,7 +115,7 @@ class FactoryTests(unittest.TestCase):
     def save(self, ls):
         self.f.write_json(self.w / "lanes" / "lane" / "state.json", ls)
 
-    def launch(self, step="build", model=None, reason=None, cwd=None):
+    def launch(self, step="build", model=None, reason=None, cwd=None, author=None):
         brief = self.root / "brief.md"
         brief.write_text("Review {{head}} twice: {{head}}.")
         with contextlib.ExitStack() as stack:
@@ -124,7 +124,7 @@ class FactoryTests(unittest.TestCase):
                 stack.enter_context(patch.object(self.f, name, return_value=value))
             self.f.cmd_launch(argparse.Namespace(work="test/work", lane="lane", brief=str(brief), step=step,
                                                 model=model, same_model=reason, force=False, no_wait=True,
-                                                cwd=cwd, effort=None))
+                                                cwd=cwd, effort=None, author=author))
         return self.state()
 
     def test_run_gate_takes_heavy_lock_per_command(self):
@@ -237,6 +237,14 @@ class FactoryTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.launch("review", model="claude")
         self.assertFalse(any(c[:2] == ["hc", "run"] for c in self.calls))
+
+    def test_split_peer_review_runs_on_the_other_model_than_the_range_author(self):
+        self.make_lane("claude")  # built on Codex, fixed on Claude: the lane now records Claude
+        step = next(s for s in self.launch("review", author="codex")["steps"] if s["id"] == "review")
+        self.assertEqual(step["model"], "claude")
+        self.assertNotIn("same_model", step)
+        with self.assertRaises(SystemExit):
+            self.launch("review", model="codex", author="codex")
 
     def test_peer_same_model_alone_records_exception(self):
         self.make_lane("claude")
