@@ -1187,6 +1187,15 @@ class heavy_lock:
             time.sleep(5)
         paths = [path] + [HOME / f"heavy.lock.{i}" for i in range(1, slots)]
         busy = 0
+        if not self.ticket:
+            # No ticket (a read-only Codex sandbox): wait in the kernel's queue on the main lock, as before
+            # December 28. Polling every 5 seconds starved it for 43 minutes behind ticketed waiters.
+            self.f = open(path, "r")
+            try:
+                fcntl.flock(self.f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                print("waiting for heavy.lock (another full suite is running)", flush=True)
+                fcntl.flock(self.f, fcntl.LOCK_EX)
         while not self.f:
             busy = 0
             for p in paths:
