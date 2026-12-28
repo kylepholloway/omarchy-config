@@ -131,6 +131,7 @@ Agents can't run these; you do, and you refuse to go on when one fails.
   ship` pushes, opens or updates the PR, appends "Record at the head" (head sha, commits,
   version changes, CI, approvals) and reads CI, then stops. Launch Security when it says green;
   the launcher refuses before that. Security's brief carries the record.
+- **Right before every ship of a migration lane**, check staging's newest migration version; another fleet's merge can land a newer one while yours waits (December 27). Rename before launching Security, not after: `factory carry --force` never carries Security. After resolving any conflict by hand, run the repo's format check on the files you touched before committing.
 - **Base merges:** `$F update <work> <lane>` merges the base as `chore: merge <base> into
   <branch>`. On conflicts, brief the builder to resolve them in place, then `$F commit` with
   that header (you stage; Codex can't). Then `$F bridge`: when the code diff against the base is

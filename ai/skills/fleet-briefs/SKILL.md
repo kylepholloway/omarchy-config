@@ -255,7 +255,7 @@ files (catalog-finish, December 2026).
 - Full-repo or corpus runs (an extraction of a whole product, a scan replay) run one at a time under `factory heavy -- <command>` (first come, first served on `~/.factory/heavy.lock`), never fanned out: on December 21 an architect started six Platform extractions at once (about 750 MB each) and vm-ai fell to 0.7 GB free with load 27. Say so in every brief that runs one.
 - QA and builder briefs say: "take heavy.lock per command with a timeout, never around a loop."
 - The lock covers every heavy run, not only gates and corpus runs: test suites (targeted ones too), mutation runs, browser timing runs and measurements. On December 27 an agent's mutation tests ran beside a 3.5 GB extractors gate outside the lock, and vm-ai's kernel killed the gate when memory ran out.
-- Anything run under the heavy lock gets a time limit (`timeout 20m` around the command; on the Mac `gtimeout`, or vitest `--testTimeout` plus `--teardownTimeout`). On December 22 a vitest run hung at 0% CPU for 17 minutes holding the Mac's lock while four fleets' gates waited behind it.
+- Anything run under the heavy lock gets a time limit (`timeout 20m` around the command; on the Mac there is no `gtimeout` or `timeout`, so use vitest `--testTimeout` plus `--teardownTimeout`). On December 22 a vitest run hung at 0% CPU for 17 minutes holding the Mac's lock while four fleets' gates waited behind it.
 - A docs lane that describes behavior a sibling code lane changes goes `after` that code lane, or owns all the prose for both. Otherwise the docs describe something not yet merged and the two lanes conflict on the same files.
 
 ## From the December 21 to 22, 2026 fleets (platform, Placement, Mapping, extraction)
@@ -266,3 +266,5 @@ files (catalog-finish, December 2026).
 - Write briefs with quoted heredocs (`<<'EOF'`) so `$` and backticks in the brief are not expanded by the shell.
 - A lane that calls a model through the gateway names the admission policy file it must satisfy, in the brief.
 - Stacked lanes: when a lane's base squash-merges, rebuild the lane onto the new base before the next review; do not carry approvals across a squash without the factory's carry check.
+- Never put archway-platform's `pnpm schema:check` or `pnpm schema:fresh-dump` in a brief as written: both reset the shared local database. A brief that needs them names a throwaway stack, and overrides the hardcoded shared container and port (December 27).
+- On the Mac, Codex QA has no Docker socket: a QA step that needs a local Supabase or a running server launches on Claude (`--model claude`).

@@ -1786,6 +1786,12 @@ def cmd_commit(a):
         die("nothing to commit")
     if git(wt, "diff", "--cached", "--name-only", "--diff-filter=U"):
         die("unresolved conflicts are still staged as conflicts: resolve them first")
+    # A lead chaining a merge resolution with commit committed conflict markers three times on
+    # December 27 (platform security): refuse any staged file that still holds one.
+    marked = subprocess.run(["git", "-C", str(wt), "grep", "--cached", "-lE", r"^(<<<<<<< |>>>>>>> )"],
+                            capture_output=True, text=True).stdout.split()
+    if marked:
+        die("conflict markers are still in: " + ", ".join(marked[:5]))
     git(wt, "commit", "-q", *sum((["-m", m] for m in a.message), []))
     head = git(wt, "rev-parse", "HEAD")
     ls["head"] = head
