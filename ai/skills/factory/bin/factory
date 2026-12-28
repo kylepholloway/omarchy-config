@@ -1190,7 +1190,11 @@ class heavy_lock:
         while not self.f:
             busy = 0
             for p in paths:
-                p.touch(exist_ok=True)
+                if not p.exists():
+                    try:
+                        p.touch()
+                    except OSError:  # a read-only sandbox (Codex) uses only the slots that exist
+                        continue
                 f = open(p, "r")
                 try:
                     fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
