@@ -1175,6 +1175,7 @@ class heavy_lock:
             self.ticket = None
         slots = heavy_slots()
         while self.ticket:
+            slots = heavy_slots()  # re-read: waiters already in line when heavy.slots changed kept the old count
             mine = ticket_order(self.ticket)
             older = [t for t in queue.iterdir() if ticket_order(t) < mine and ticket_alive(t)]
             if len(older) < slots:
