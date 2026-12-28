@@ -39,7 +39,7 @@ merge = "lead"
 gate = "ci"
 setup = ["pnpm install --frozen-lockfile"]       # next build needs Doppler; the gate below doesn't
 # typecheck without the incremental cache: pnpm typecheck passed from a stale .tsbuildinfo while CI failed (PR #1568).
-prepush = ["pnpm lint", "pnpm exec tsc --noEmit --incremental false", "pnpm format:check", "pnpm test:server", "pnpm test:unit"]
+prepush = ["pnpm lint", "NODE_OPTIONS=--max-old-space-size=4096 pnpm exec tsc --noEmit --incremental false", "pnpm format:check", "pnpm test:server", "pnpm test:unit"]
 preview = { vercel = "archway-platform", bypass_env = "VERCEL_BYPASS_PLATFORM" }   # factory preview: the PR's Vercel preview
 # Migration lanes test against a throwaway local Supabase on vm-ai (rootless Docker for agent,
 # December 3, 2026; agent is never in the docker group, ADR-0059). The lead runs it, not the builder:
@@ -74,7 +74,7 @@ base = "main"                    # production: hotfix PRs only (MFA hotfix, Dece
 merge = "kyle"
 gate = "ci"
 setup = ["pnpm install --frozen-lockfile"]
-prepush = ["pnpm lint", "pnpm exec tsc --noEmit --incremental false", "pnpm format:check", "pnpm test:server", "pnpm test:unit"]
+prepush = ["pnpm lint", "NODE_OPTIONS=--max-old-space-size=4096 pnpm exec tsc --noEmit --incremental false", "pnpm format:check", "pnpm test:server", "pnpm test:unit"]
 
 [repos.workflows]
 path = "archway-workflows"
