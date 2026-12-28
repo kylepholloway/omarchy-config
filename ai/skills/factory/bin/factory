@@ -1146,7 +1146,11 @@ def cmd_worktree(a):
 class heavy_lock:
     """One full suite at a time on a machine that keeps ~/.factory/heavy.lock (vm-ai). Two pre-push
     gates and a third suite ran at once there on December 22 and filled memory and swap; ship
-    hadn't taken the lock the leads' own suites used. Waits for the lock, then for 2 GB of memory."""
+    hadn't taken the lock the leads' own suites used. Waits for the lock, then for 2 GB of memory.
+
+    ~/.factory/heavy.slots (a number, default 1) allows more than one at once: on December 28 four
+    fleets queued behind one slot while vm-ai's load sat at 0.2. Each extra slot is its own lock
+    file (heavy.lock.1, ...), and a job starting while another slot is busy waits for 4 GB free."""
 
     def __init__(self, w, lane, arrived=None):
         # arrived: a gate's first arrival time, kept for its later commands so each one keeps its
@@ -1169,10 +1173,11 @@ class heavy_lock:
             self.ticket.write_text(f"{self.lane or ''}\n")
         except OSError:  # a sandbox that can't write there (Codex) falls back to the plain lock
             self.ticket = None
+        slots = heavy_slots()
         while self.ticket:
             mine = ticket_order(self.ticket)
             older = [t for t in queue.iterdir() if ticket_order(t) < mine and ticket_alive(t)]
-            if not older:
+            if len(older) < slots:
                 break
             if not said:
                 if self.w:
@@ -1180,17 +1185,31 @@ class heavy_lock:
                 print(f"waiting for heavy.lock ({len(older)} ahead in line)", flush=True)
                 said = True
             time.sleep(5)
-        self.f = open(path, "r")
-        try:
-            fcntl.flock(self.f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            if not said:
-                print("waiting for heavy.lock (another full suite is running)", flush=True)
-            fcntl.flock(self.f, fcntl.LOCK_EX)
-        for _ in range(60):  # up to 30 minutes for memory to come back
-            if available_mb() >= 2048:
+        paths = [path] + [HOME / f"heavy.lock.{i}" for i in range(1, slots)]
+        busy = 0
+        while not self.f:
+            busy = 0
+            for p in paths:
+                p.touch(exist_ok=True)
+                f = open(p, "r")
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    self.f = f
+                    break
+                except BlockingIOError:
+                    f.close()
+                    busy += 1
+            if self.f:
                 break
-            print(f"waiting for memory: {available_mb()} MB available, need 2048", flush=True)
+            if not said:
+                print("waiting for heavy.lock (every slot is running a full suite)", flush=True)
+                said = True
+            time.sleep(5)
+        need = 4096 if busy else 2048  # another suite is already running: leave it room
+        for _ in range(60):  # up to 30 minutes for memory to come back
+            if available_mb() >= need:
+                break
+            print(f"waiting for memory: {available_mb()} MB available, need {need}", flush=True)
             time.sleep(30)
         return self
 
@@ -1200,6 +1219,14 @@ class heavy_lock:
         if getattr(self, "ticket", None):
             self.ticket.unlink(missing_ok=True)
         return False
+
+
+def heavy_slots():
+    """How many full suites may run at once: the number in ~/.factory/heavy.slots, default 1."""
+    try:
+        return max(1, min(4, int((HOME / "heavy.slots").read_text().strip())))
+    except (OSError, ValueError):
+        return 1
 
 
 def ticket_order(t):
