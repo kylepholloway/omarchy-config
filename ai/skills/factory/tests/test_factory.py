@@ -659,5 +659,45 @@ class FactoryTests(unittest.TestCase):
         self.ship_until_gate(None, head, False)
 
 
+    def ship_green(self, drain_go=None):
+        """Ship an approved lane whose CI is green, with GitHub faked; returns the gh calls."""
+        ls = self.make_lane()
+        for s in ls["steps"]:
+            if s["status"] != "skipped":
+                s.update(status="approved", sha=ls["head"])
+        ls["ship"] = {"pr": 7, "url": "https://example.invalid/pull/7"}
+        self.save(ls)
+        self.project["repos"]["repo"].update(merge="lead", drain_go=True)
+        calls = []
+
+        def fake_gh(path, *args, check=True):
+            calls.append(args)
+            if args[:2] == ("pr", "view"):
+                return "OPEN" if "state" in args else "Title"
+            if args[:2] == ("pr", "checks"):
+                return json.dumps([{"name": "CI gate", "bucket": "pass", "link": "https://x/runs/1"}])
+            return ""
+
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(self.f, "gh", side_effect=fake_gh))
+            for name in ("prepush", "push_head", "done_with", "watch_ci"):
+                stack.enter_context(patch.object(self.f, name))
+            stack.enter_context(patch.object(self.f, "change_record", return_value=None))
+            stack.enter_context(patch.object(self.f, "head_record", return_value="record"))
+            self.f.cmd_ship(argparse.Namespace(work="test/work", lane="lane", drain_go=drain_go))
+        return calls
+
+    def test_ship_holds_drain_repo_merge_without_the_go(self):
+        with self.assertRaises(SystemExit):
+            self.ship_green()
+        self.assertEqual(self.state()["ship"]["status"], "drain")
+        self.assertIn("drain GO", self.f.next_action(self.state(), self.f.flow("code")))
+
+    def test_ship_merges_drain_repo_with_the_go(self):
+        calls = self.ship_green(drain_go="Dispatch, December 29")
+        self.assertTrue(any(c[:2] == ("pr", "merge") for c in calls))
+        self.assertEqual(self.state()["ship"]["status"], "merged")
+        self.assertEqual(self.state()["ship"]["drain_go"], "Dispatch, December 29")
+
 if __name__ == "__main__":
     unittest.main()

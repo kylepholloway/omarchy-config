@@ -19,6 +19,7 @@ The lead (a Claude session) decides; this tool does the bookkeeping and the laun
   factory bridge <work> <lane>                 the head moved only by a base merge: compare, carry approvals, comment
   factory preview <work> <lane>                push the lane, wait for its Vercel preview URL (for design/QA)
   factory ship <work> <lane>                   pre-push gate, push, PR with verdicts, CI before Security, merge
+           [--drain-go WHO_WHEN]                    (repos with drain_go merge only on Dispatch's drain GO)
   factory lead <work>                          start the fleet's lead session (after approval)
   factory add-lane <work> <lane> --title T --repo R [--before L...] [--builds-with claude|codex]   a lane for a running work (a ruling split work off)
   factory close <work> --summary S             the lead's last act: check it's all merged, clean up, report, end
@@ -741,6 +742,7 @@ def next_action(st, fl):
             "red": f"CI red on {pr}: fix round (launch build with the failing check in the brief)",
             "gate": f"gate failed on {pr}: fix round (launch build with the gate output in the brief)",
             "conflict": CONFLICT.format(pr=pr),
+            "drain": f"green on {pr}, held for the drain GO: factory ask Dispatch, then factory ship --drain-go \"<who, when>\"",
             }.get(sh.get("status"), "every station approved: factory ship")
 
 
@@ -1639,6 +1641,12 @@ def cmd_ship(a):
         keep = {k: sh[k] for k in ("pr", "url", "posted", "body") if k in sh}
         sh.clear()
         sh.update(keep, head=head)
+    # Repos whose merge redeploys a worker that runs scans (archway-workflows: engine-worker) merge
+    # only on Dispatch's drain GO, given for this head (workflows#1290 merged without one, Dec 28).
+    if getattr(a, "drain_go", None):
+        sh["drain_go"] = a.drain_go
+        log(w, f"{a.lane}: drain GO recorded at {head[:9]}: {a.drain_go}")
+    needs_go = bool(repo.get("drain_go")) and not sh.get("drain_go")
     if sh.get("pr"):  # before pushing: never push again to a pull request that is finished
         state = gh(wt, "pr", "view", str(sh["pr"]), "--json", "state", "--jq", ".state", check=False)
         if state == "MERGED":  # Kyle merged it (production), or it merged another way
@@ -1759,7 +1767,8 @@ def cmd_ship(a):
     # The body, refreshed from the head every time it changes: the builder's text, then the record.
     body = f"{intro}\n\n{head_record(wt, ls, base, full, sh, check)}\n\n{footer}"
     digest = hashlib.sha1(body.encode()).hexdigest()
-    merging = sh["status"] == "green" and not for_security and merge_owner(repo, ls, plan_lane(w, a.lane)) == "lead"
+    merging = (sh["status"] == "green" and not for_security and not needs_go
+               and merge_owner(repo, ls, plan_lane(w, a.lane)) == "lead")
     # Once Security has the record, the body stays put: every edit reruns CI on some repos (16
     # minutes each), and #750 lost two runs to edits after Security approved. Later changes go in
     # comments; Security re-checks only when the code changes.
@@ -1772,6 +1781,9 @@ def cmd_ship(a):
     if sh["status"] == "green" and for_security:
         sh["status"] = "security"
         log(w, f"{a.lane}: CI green at {head[:9]} and the body refreshed; Security next")
+    elif sh["status"] == "green" and needs_go and merge_owner(repo, ls, plan_lane(w, a.lane)) == "lead":
+        sh["status"] = "drain"
+        log(w, f"{a.lane}: {sh['url']} is green and approved; waiting for Dispatch's drain GO to merge")
     elif sh["status"] == "green":
         if merge_owner(repo, ls, plan_lane(w, a.lane)) == "lead":
             # The squash commit takes the PR's title and the builder's text, not GitHub's default (every
@@ -1796,6 +1808,10 @@ def cmd_ship(a):
             log(w, f"{a.lane}: {sh['url']} is green and approved; it reaches production, so Kyle merges it")
     write_json(d / "state.json", ls)
     print(f"{a.lane}: {sh['status']} {sh.get('url', '')}" + (f"\n  {sh['failed']}" if sh["status"] == "gate" else ""))
+    if sh["status"] == "drain":
+        die(f"{a.lane}: not merged: merging {ls['repo']} redeploys a worker that runs scans. Ask Dispatch for the "
+            f"drain GO (factory ask {a.work} \"Drain GO to merge {sh.get('url', '')}?\" --lane {a.lane}), then "
+            f"factory ship {a.work} {a.lane} --drain-go \"<who gave it, when>\"")
 
 
 CONVENTIONAL = re.compile(r"^[a-z]+(\([^)]+\))?!?: \S")
@@ -3423,6 +3439,7 @@ def main():
 
     s = sub.add_parser("preview"); s.add_argument("work"); s.add_argument("lane"); s.add_argument("--wait", type=int, default=900); s.set_defaults(f=cmd_preview)
     s = sub.add_parser("ship"); s.add_argument("work"); s.add_argument("lane")
+    s.add_argument("--drain-go", metavar="WHO_WHEN", help="Dispatch gave the drain GO for this head (repos with drain_go)")
     s.set_defaults(f=cmd_ship)
     s = sub.add_parser("commit"); s.add_argument("work"); s.add_argument("lane")
     s.add_argument("-m", "--message", action="append", required=True); s.set_defaults(f=cmd_commit)

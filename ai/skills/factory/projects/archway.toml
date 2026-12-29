@@ -83,6 +83,9 @@ base = "staging"                 # merging builds the worker and deploys it to s
 # engine-worker (Railway Engine/Staging, from December 19, 2026; it was a hand-run process on vm-ai before).
 # A cutover or drain brief names every worker that runs the changed code (rename fleet lesson).
 merge = "lead"
+# Every merge to staging redeploys engine-worker and can cut off running scans: factory ship stops
+# before the merge until Dispatch gives the drain GO (factory ship ... --drain-go "<who, when>").
+drain_go = true
 gate = "ci"
 setup = ["pnpm install --frozen-lockfile", "pnpm build"]
 prepush = ["pnpm typecheck", "pnpm lint", "mkdir -p \"$HOME/.cache/gate-tmp\" && PATH=\"$HOME/.cache/node22/bin:$PATH\" TMPDIR=\"$HOME/.cache/gate-tmp\" pnpm test --passWithNoTests=false --maxWorkers=4"]

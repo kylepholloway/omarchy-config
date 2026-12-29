@@ -282,7 +282,9 @@ and log it.
 
 You own GitHub and the tracker; agents never touch them. You merge only through `factory ship`
 (staging and other non-production bases); never merge into production, promote staging, merge a
-release PR, deploy or force-push. Every agent you start is a visible Herdr agent (the tool does
+release PR, deploy or force-push. A repo with `drain_go` in the project file (archway-workflows:
+its merge redeploys the worker that runs scans) stops at green until Dispatch gives the drain GO;
+ask with `factory ask`, then `factory ship <work> <lane> --drain-go "<who, when>"`. Every agent you start is a visible Herdr agent (the tool does
 this); never do lane work in hidden subagents.
 
 Turn every Done-means line into a checked item in the first week and update it at each merge;
