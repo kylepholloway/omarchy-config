@@ -61,6 +61,12 @@ import time
 import tomllib
 from pathlib import Path
 
+# hc lives in ~/.local/bin, which a non-login shell (ssh host 'factory answer ...') leaves off
+# PATH. On December 28 two of Dispatch's answers were recorded but never delivered that way.
+_local_bin = str(Path.home() / ".local" / "bin")
+if _local_bin not in os.environ.get("PATH", "").split(os.pathsep):
+    os.environ["PATH"] = os.environ.get("PATH", "") + os.pathsep + _local_bin
+
 SKILL = Path(__file__).resolve().parent.parent          # ai/skills/factory
 LIBRARY = SKILL.parent.parent                           # ai/
 HOME = Path(os.environ.get("FACTORY_HOME", Path.home() / ".factory"))
