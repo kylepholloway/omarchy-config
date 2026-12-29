@@ -706,5 +706,18 @@ class FactoryTests(unittest.TestCase):
         answered = prompt + "[oh-my-zsh] You can update manually by running `omz update`\n> claude\n"
         self.assertIsNone(self.f.gate_key(answered))
 
+    def test_gate_env_puts_the_login_path_first_on_the_mac(self):
+        login = subprocess.CompletedProcess([], 0, "noise\n__PATH__/login/bin:/usr/bin\n", "")
+        with patch.object(self.f.sys, "platform", "darwin"), patch.object(self.f, "_LOGIN_PATH", None), \
+                patch.dict(os.environ, {"PATH": "/usr/bin:/factory/bin"}), \
+                patch.object(self.f.subprocess, "run", return_value=login) as run:
+            self.assertEqual(self.f.gate_env()["PATH"], "/login/bin:/usr/bin:/factory/bin")
+            self.assertIn("-lic", run.call_args[0][0])
+
+    def test_gate_env_leaves_linux_alone(self):
+        with patch.object(self.f.sys, "platform", "linux"), \
+                patch.object(self.f.subprocess, "run", side_effect=AssertionError("no login shell")):
+            self.assertIsNone(self.f.gate_env())
+
 if __name__ == "__main__":
     unittest.main()

@@ -1300,6 +1300,32 @@ def available_mb():
     return 1 << 20  # no /proc (macOS): don't wait
 
 
+_LOGIN_PATH = None
+
+
+def gate_env():
+    """The environment for setup and gate commands. On the Mac, the login shell's PATH comes first:
+    a factory run from Herdr or ssh lacked node and pnpm (set up in ~/.zshrc), and worktree setup
+    exited 127 (December 28). Elsewhere (vm-ai) commands keep the factory's own environment."""
+    global _LOGIN_PATH
+    if sys.platform != "darwin":
+        return None
+    if _LOGIN_PATH is None:
+        shell = os.environ.get("SHELL") or "/bin/zsh"
+        try:  # interactive too: ~/.zshrc is where nvm and pnpm go on PATH
+            r = subprocess.run([shell, "-lic", 'printf "\n__PATH__%s\n" "$PATH"'], capture_output=True, text=True,
+                               stdin=subprocess.DEVNULL, timeout=30, env={**os.environ, "DISABLE_AUTO_UPDATE": "true"})
+            found = re.findall(r"^__PATH__(.*)$", r.stdout or "", re.M)
+            _LOGIN_PATH = found[-1] if found else ""
+        except (OSError, subprocess.TimeoutExpired):
+            _LOGIN_PATH = ""
+    env = dict(os.environ)
+    if _LOGIN_PATH:
+        first = _LOGIN_PATH.split(os.pathsep)
+        env["PATH"] = os.pathsep.join(first + [x for x in env.get("PATH", "").split(os.pathsep) if x and x not in first])
+    return env
+
+
 def run_gate(w, d, cmds, cwd, tag, lock=False):
     """Run gate or setup commands one by one, each into its own log; stop at the first failure.
     Never through a pipe: the exit code is the command's own (a `| tail` once hid a failure).
@@ -1313,7 +1339,8 @@ def run_gate(w, d, cmds, cwd, tag, lock=False):
         with open(path, "w") as f, (heavy_lock(w, d.name, arrived) if lock else contextlib.nullcontext()):
             f.write(f"$ {cmd}\n")
             f.flush()
-            r = subprocess.run(cmd, shell=True, cwd=str(cwd), stdout=f, stderr=subprocess.STDOUT, timeout=3600)
+            r = subprocess.run(cmd, shell=True, cwd=str(cwd), stdout=f, stderr=subprocess.STDOUT, timeout=3600,
+                               env=gate_env())
             f.write(f"\nexit={r.returncode}\n")  # reviewers read the logs, not the lead's terminal
         if r.returncode:
             tail = "\n".join(path.read_text().splitlines()[-30:])
