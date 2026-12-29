@@ -686,6 +686,11 @@ def next_action(st, fl):
         return f"dropped: {st['dropped']}"
     if st.get("paused"):
         return f"paused: {st['paused']}; it resumes when that merges"
+    # A merged PR is final even if the lane's head moved after it (a base merge, a stale
+    # step): on December 29 four merged lanes still showed "launch ruling" and the like.
+    if (st.get("ship") or {}).get("status") == "merged":
+        sh = st["ship"]
+        return f"merged (#{sh['pr']})" if sh.get("pr") else "merged"
     if any(s["status"] == "blocked" for s in steps):
         s = next(s for s in steps if s["status"] == "blocked")
         if s.get("role") == "builder":
