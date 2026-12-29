@@ -1031,7 +1031,9 @@ def cmd_status(a):
             continue
         seen[lane] = fp
         fl = flow(ls["flow"])
-        steps = "  ".join(f"{mark[s['status']]} {s['id']}({s['model']})" for s in ls["steps"])
+        # A hand-edited state can carry a status the factory doesn't know (Dec 28: "pending"):
+        # show it as "?" instead of crashing status for the whole fleet.
+        steps = "  ".join(f"{mark.get(s['status'], '?')} {s['id']}({s['model']})" for s in ls["steps"])
         shown.append(f"\n  {lane}  {ls['repo']}  round {ls['round']}\n    {steps}\n    next: {next_action(ls, fl)}")
     # A free slot with a lane ready to start (every lane in its `after` merged) is the lead's move:
     # say so at every check-in. Unstarted lanes are otherwise hidden, and slots sat empty for hours.
