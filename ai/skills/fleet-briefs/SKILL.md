@@ -270,3 +270,12 @@ files (catalog-finish, December 2026).
 - Never put archway-platform's `pnpm schema:check` or `pnpm schema:fresh-dump` in a brief as written: both reset the shared local database. A brief that needs them names a throwaway stack, and overrides the hardcoded shared container and port (December 27).
 - On the Mac, Codex QA has no Docker socket: a QA step that needs a local Supabase or a running server launches on Claude (`--model claude`).
 - A builder that starts its own database or service container uses a port only it owns (never the shared stack's 54319 or 54322), removes the container when done, and never waits or sleeps while holding `factory heavy`. On December 28, one fleet held the heavy lock waiting for a port while another fleet's builder held that port and queued for the lock, a deadlock that stalled four fleets.
+
+## From the platform-speed fleet (December 28, 2026)
+
+- A brief for a query change asks for plans with stale and with fresh table statistics. A plan that depended on statistics passed a lane and its reviews, then failed in CI.
+- A lane that changes a page runs the `__integration__` test files that render it before the first push. The local gate skips database tests, and a UI-only lane broke an integration screen test that only CI ran.
+- A brief that reads Vercel logs always filters to the staging branch. A check without the filter printed production request lines.
+- A timing bound goes in the build brief, with the instrument that measures it: alternate base and head requests in one run. Sequential runs drifted 30 to 60 ms against a 5 ms bound.
+- A brief that splits reads to run in parallel names every refusal rule where one read's result changes another section. Splitting a page into streams dropped one, and QA's side-by-side missed it.
+- A Security brief points at the pre-push gate log for unit and workflow test coverage. On staging PRs, CI runs only the contract files, so never say CI ran an edited test.

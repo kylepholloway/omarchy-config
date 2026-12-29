@@ -114,6 +114,10 @@ Agents can't run these; you do, and you refuse to go on when one fails.
   (`date -u +%Y%m%d%H%M%S`), update references, rerun the migration tests and check it's newer than
   the last migration on the base. A rename-only change carries its approvals. On December 26 four
   platform fleets claimed numbers by hand and two pairs collided.
+  Re-stamping in archway-platform also regenerates `supabase/schema.generated.sql`
+  (`pnpm schema:fresh-dump`) and runs the dump check (`pnpm schema:check`) before the push, on a
+  throwaway stack (both reset the shared local database). A hand re-stamp missed the dump on
+  December 28, and CI caught it.
 - **Push as rarely as you can.** Every push spends Actions minutes. Finish every fix round and
   re-review locally; push once when only Security is left, and once more only for Security's
   fixes. Never push to show a reviewer work in progress, and never push a one-line fix on its
