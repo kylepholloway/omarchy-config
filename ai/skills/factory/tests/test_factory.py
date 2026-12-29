@@ -699,5 +699,12 @@ class FactoryTests(unittest.TestCase):
         self.assertEqual(self.state()["ship"]["status"], "merged")
         self.assertEqual(self.state()["ship"]["drain_go"], "Dispatch, December 29")
 
+    def test_agent_terminals_skip_oh_my_zsh_updates(self):
+        self.assertIn("export DISABLE_AUTO_UPDATE=true", self.f.LOGIN[2])
+        prompt = "Last login: today\n[oh-my-zsh] Would you like to update? [Y/n] \n\n"
+        self.assertEqual(self.f.gate_key(prompt), "n")
+        answered = prompt + "[oh-my-zsh] You can update manually by running `omz update`\n> claude\n"
+        self.assertIsNone(self.f.gate_key(answered))
+
 if __name__ == "__main__":
     unittest.main()

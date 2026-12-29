@@ -191,8 +191,9 @@ def run_machine(p, lane=None):
 
 
 # hc run starts programs directly, without a login shell, so ~/.local/bin (where claude and codex
-# live on the homelab) isn't on the PATH. Start them through one.
-LOGIN = ["sh", "-lc", 'exec "$@"', "sh"]
+# live on the homelab) isn't on the PATH. Start them through one. DISABLE_AUTO_UPDATE keeps
+# oh-my-zsh from stopping any zsh the agent starts at its "update? [Y/n]" prompt.
+LOGIN = ["sh", "-lc", 'export DISABLE_AUTO_UPDATE=true; exec "$@"', "sh"]
 
 
 def hc_name(*parts):
@@ -799,6 +800,12 @@ def gate_key(screen):
         return "enter" if "Skip" in chosen else "down"
     if "Enter passphrase" in screen:                             # a shell's ssh-agent prompt: cancel it,
         return "ctrl+c"                                          # never answer it
+    # A Desktop tab starts the user's zsh before the agent, and oh-my-zsh's update prompt held a QA
+    # tab twice (December 28). Decline it, but only while it is the last line: once answered it stays
+    # on screen, and a later "n" would land in the agent's prompt.
+    last = next((l for l in reversed(lines) if l.strip()), "")
+    if "[oh-my-zsh] Would you like to update?" in last:
+        return "n"
     return None
 
 
