@@ -8,6 +8,11 @@ rules = "archway-brain/fleet/RULES.md"  # relative to the project folder
 # Everywhere agent instructions live: a rules change sweeps all of them. paperclip/ is retired
 # (November 28, 2026; marked in its RULEBOOK.md), but its files still read like rules.
 instructions = ["archway-brain/fleet/", "archway-brain/paperclip/", "archway-brain/knowledge/AGENT_ORG.md"]
+# Written exceptions to the factory rules, shown in every launch prompt (archway-brain is read-only).
+# QA: the data flow runs QA on Standard and High lanes, as the rules' "Review depth follows risk" table says.
+rules_exceptions = [
+  "A brief may ask for read-only EXPLAIN (EXPLAIN without ANALYZE on writes) on the staging database. Production stays read-only and off-limits to lanes: never connect to it.",
+]
 run = { machine = "vm-ai" }
 ci_check = "CI gate"                  # the required check on every repo (cockpit names its own)
 commit_style = "conventional"         # commitlint: type(scope): subject, 100 characters or fewer

@@ -23,7 +23,7 @@ skills = ["engineering-standards", "security-practice"]
 id = "qa"
 role = "qa"
 review = true
-min_size = "high"   # Archway rules want QA on High PRs (Dec 28: #1617 and #1291 shipped without it)
+min_size = "standard"   # project rules want QA on every Standard and High change (Dec 28: #1617 and #1291 shipped without it)
 skills = ["testing-discipline"]
 
 [[steps]]

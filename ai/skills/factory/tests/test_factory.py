@@ -764,5 +764,17 @@ class FactoryTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.f.herdr("tab.new", {})
 
+    def test_launch_prompt_lists_project_rule_exceptions(self):
+        self.project["rules_exceptions"] = ["Read-only EXPLAIN on staging is allowed."]
+        self.make_lane()
+        self.launch()
+        prompt = (self.w / "lanes/lane/prompts/build-r0.md").read_text()
+        self.assertIn("- Read-only EXPLAIN on staging is allowed.", prompt)
+
+    def test_data_flow_runs_qa_on_standard(self):
+        qa = next(s for s in self.f.flow("data")["steps"] if s["id"] == "qa")
+        self.assertTrue(self.f.runs_at(qa, "standard"))
+        self.assertFalse(self.f.runs_at(qa, "small"))
+
 if __name__ == "__main__":
     unittest.main()

@@ -2309,6 +2309,11 @@ def cmd_launch(a):
              # and nobody can answer another agent's prompt (each one cost a kill and relaunch).
              f"Project rules: `{(cwd / '.fleet' / 'context' / 'project-RULES.md') if (cwd / '.fleet' / 'context' / 'project-RULES.md').exists() else p['root'] / p['rules']}`. "
              "Read them; they win any conflict.", ""]
+    if p.get("rules_exceptions"):
+        # Written exceptions to the factory rules below, kept in the project file (the project's own
+        # rules file may be read-only): read-only EXPLAIN on Archway's staging database (December 28).
+        parts += ["Exceptions to the factory rules below, for this project:"]
+        parts += [f"- {x}" for x in p["rules_exceptions"]] + [""]
     contracts = sorted((w / "contracts").glob("*.md"))
     if contracts:
         parts += ["Contracts this work depends on (build and review against them exactly):"]
