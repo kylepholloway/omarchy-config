@@ -949,7 +949,7 @@ def cmd_add_lane(a):
     into plan.toml too (the record), and --before makes existing lanes wait for it."""
     w = find_work(a.work)
     st = work_state(w)
-    if st["status"] != "running":
+    if st["status"] not in ("running", "done"):
         die(f"{w.name} is {st['status']}: add lanes to the plan before approval, or start a new work")
     if (w / "lanes" / a.lane).exists():
         die(f"lane {a.lane!r} already exists")
@@ -963,6 +963,13 @@ def cmd_add_lane(a):
         ln["difficulty"] = a.difficulty
     if a.repo not in project(st["project"]).get("repos", {}):
         die(f"no repo {a.repo!r} in the project")
+    if st["status"] == "done":
+        # Done but not closed: the lead still holds it open, so a new lane reopens it (the lead had
+        # to edit state.json by hand, December 28). It is marked done again when every lane merges.
+        st["status"] = "running"
+        st.pop("done", None)
+        write_json(w / "state.json", st)
+        log(w, f"reopened for lane {a.lane}")
     make_lane(w, plan, ln)
     for other in a.before or []:
         f = w / "lanes" / other / "state.json"
@@ -3441,6 +3448,15 @@ def cmd_drop(a):
     ls["dropped"] = why
     write_json(f, ls)
     log(w, f"lane {a.lane} dropped ({why})")
+    # Lanes that waited for it wait no longer: it will never merge (speed-remeasure was left
+    # waiting on a dropped lane, December 28). A paused one resumes at the next status.
+    for other in lanes(w):
+        of = w / "lanes" / other / "state.json"
+        ols = read_json(of) if other != a.lane and of.exists() else {}
+        if a.lane in ols.get("after", []):
+            ols["after"] = [x for x in ols["after"] if x != a.lane]
+            write_json(of, ols)
+            log(w, f"{other}: no longer waits for {a.lane} (dropped)")
     print(f"dropped lane {a.lane}")
 
 

@@ -719,5 +719,37 @@ class FactoryTests(unittest.TestCase):
                 patch.object(self.f.subprocess, "run", side_effect=AssertionError("no login shell")):
             self.assertIsNone(self.f.gate_env())
 
+    def add_lane(self, lane, *extra):
+        with patch.object(self.f, "cmd_render"), patch.object(self.f.sys, "argv", [
+            "factory", "add-lane", "test/work", lane, "--title", lane, "--repo", "repo", *extra
+        ]):
+            self.f.main()
+
+    def test_drop_releases_lanes_that_waited_for_it(self):
+        self.add_lane("first")
+        self.add_lane("second", "--after", "first")
+        self.f.cmd_drop(argparse.Namespace(work="test/work", lane="first", reason=["not needed"]))
+        second = self.f.read_json(self.w / "lanes" / "second" / "state.json")
+        self.assertEqual(second["after"], [])
+        self.f.queue_lanes(self.w, {"second": second})
+        self.assertNotIn("queued", self.f.read_json(self.w / "lanes" / "second" / "state.json"))
+
+    def test_add_lane_reopens_a_done_work(self):
+        st = self.f.read_json(self.w / "state.json")
+        st.update(status="done", done="earlier")
+        self.f.write_json(self.w / "state.json", st)
+        self.add_lane("late")
+        st = self.f.read_json(self.w / "state.json")
+        self.assertEqual(st["status"], "running")
+        self.assertNotIn("done", st)
+        self.assertTrue((self.w / "lanes" / "late" / "state.json").exists())
+
+    def test_add_lane_refuses_a_closed_work(self):
+        st = self.f.read_json(self.w / "state.json")
+        st["status"] = "closed"
+        self.f.write_json(self.w / "state.json", st)
+        with self.assertRaises(SystemExit):
+            self.add_lane("late")
+
 if __name__ == "__main__":
     unittest.main()
