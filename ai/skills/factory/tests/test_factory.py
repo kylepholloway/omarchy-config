@@ -751,5 +751,18 @@ class FactoryTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.add_lane("late")
 
+    def test_unanswered_tab_new_uses_the_tab_it_started(self):
+        before = {"t1": {"where": "Archway / lane · qa"}}
+        after = {**before, "t2": {"where": "Archway / lane · qa"}, "t3": {"where": "Archway / other"}}
+        with patch.object(self.f, "live_terminals", return_value=after):
+            self.assertEqual(self.f.new_tab_named(set(before), "lane · qa"), "t2")
+        with patch.object(self.f, "live_terminals", return_value=before), patch.object(self.f.time, "sleep"):
+            self.assertIsNone(self.f.new_tab_named(set(before), "lane · qa"))
+        reply = subprocess.CompletedProcess([], 0, json.dumps({"error": "the window did not answer"}), "")
+        with patch.object(self.f.subprocess, "run", return_value=reply):
+            self.assertEqual(self.f.herdr("tab.new", {}, unanswered=lambda err: {"terminal": "t2"}), {"terminal": "t2"})
+            with self.assertRaises(SystemExit):
+                self.f.herdr("tab.new", {})
+
 if __name__ == "__main__":
     unittest.main()

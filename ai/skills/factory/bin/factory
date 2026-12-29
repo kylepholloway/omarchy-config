@@ -749,15 +749,33 @@ def next_action(st, fl):
 
 # ------------------------------------------------------------------- herdr
 
-def herdr(command, args):
+def herdr(command, args, unanswered=None):
+    """Run a Herdr Desktop command. A reply of "did not answer" doesn't mean nothing happened: with
+    `unanswered`, that function decides what it returns instead of stopping."""
     r = subprocess.run(["herdr-app", "do", command, json.dumps(args)], capture_output=True, text=True, timeout=60)
     try:
         data = json.loads(r.stdout)
     except json.JSONDecodeError:
         die(f"herdr-app do {command}: {r.stdout or r.stderr}".strip())
     if isinstance(data, dict) and data.get("error"):
+        if unanswered and "did not answer" in str(data["error"]):
+            return unanswered(data["error"])
         die(f"herdr-app do {command}: {data['error']}")
     return data
+
+
+def new_tab_named(before, name, tries=5):
+    """A terminal that wasn't live before, in a tab called `name`, or None. tab.new can say "the
+    window did not answer" and still start the agent: a retry once started a second QA (December 28)."""
+    for i in range(tries):
+        alive = live_terminals() or {}
+        found = [addr for addr, t in alive.items() if addr not in before
+                 and str(t.get("where") or "").endswith(f" / {name}")]
+        if found:
+            return found[0]
+        if i < tries - 1:
+            time.sleep(3)
+    return None
 
 
 def space_id(name):
@@ -2362,8 +2380,18 @@ def cmd_launch(a):
 
     def start(attempt):
         if has_desktop():
+            before = set(live_terminals() or {})
+
+            def unanswered(err):
+                found = new_tab_named(before, name)
+                if not found:
+                    die(f"herdr-app do tab.new: {err}, and no new tab {name!r} shows in hc ls. It may still "
+                        f"start: check hc ls before launching again")
+                log(w, f"{a.lane}: tab.new didn't answer, but {found} started; using it")
+                return {"terminal": found}
+
             r = herdr("tab.new", {"space": space_id(p["space"]), "name": name, "folder": str(cwd),
-                                  "argv": argv, "task": task, "focus": False})
+                                  "argv": argv, "task": task, "focus": False}, unanswered=unanswered)
             terminal = r.get("terminal")
             label(terminal, **labels)
             return terminal
