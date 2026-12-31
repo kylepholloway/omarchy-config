@@ -144,8 +144,8 @@ prepush = ["pnpm install --frozen-lockfile --ignore-scripts", "pnpm pins:setup",
 
 [repos.design-system]
 path = "archway-design-system"
-base = "main"                    # merging deploys the docs site to production
-merge = "kyle"
+base = "main"                    # no docs deploy (dead step removed, design-system#289)
+merge = "lead"                    # Kyle, Dec 31, 2026: no review needed; ruleset requires CI only
 gate = "ci"
 setup = ["pnpm install --frozen-lockfile", "pnpm build"]
 prepush = ["pnpm format:check", "pnpm lint", "pnpm typecheck", "pnpm test", "pnpm build"]
@@ -163,7 +163,7 @@ preview = { vercel = "archway-cockpit", bypass_env = "VERCEL_BYPASS_COCKPIT" }  
 [repos.marketing]
 path = "archway-marketing"
 base = "main"                    # merging deploys the site to production on Vercel
-merge = "kyle"
+merge = "lead"                    # Kyle, Dec 31, 2026: merges when tested and green
 gate = "ci"
 setup = ["pnpm install --frozen-lockfile"]
 prepush = ["pnpm build"]
