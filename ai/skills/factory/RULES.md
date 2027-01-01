@@ -125,8 +125,9 @@ The lane's size (small, standard or high) decided which stations run.
 | high | Cross-repository, a shared contract, a big refactor, or high-risk code |
 
 A sensitive path makes it at least standard: auth and sessions, secrets and environment,
-migrations and access rules, webhooks, payments, CI workflows, dependency manifests and
-lockfiles, and agent or rules files. If a change is bigger or riskier than its size, return
+migrations and access rules, webhooks, payments, CI workflows, deploy and apply config with its
+guards, saved plan records and their tests (for example a gateway's `.railway/**`), dependency
+manifests and lockfiles, and agent or rules files. If a change is bigger or riskier than its size, return
 `CHANGES REQUESTED` with "size up to <size>" and stop. Never size down after review starts.
 
 ## Stop at a gate; don't tune it

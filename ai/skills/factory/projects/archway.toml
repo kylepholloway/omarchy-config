@@ -123,6 +123,7 @@ gate = "ci"
 # The AI gateway (LiteLLM) that holds the provider keys: a sensitive path, so every lane here is at least standard.
 # The first lane writes its CI, setup and prepush; until then the lead runs the lane's own proof commands.
 setup = ["pnpm install --frozen-lockfile"]
+prepush = ["pnpm typecheck", "pnpm lint", "pnpm test"]   # CI lesson, December 31, 2026: #68 shipped without the full test run
 
 [repos.brain]
 path = "archway-brain"

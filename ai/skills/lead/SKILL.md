@@ -291,6 +291,10 @@ its merge redeploys the worker that runs scans) stops at green until Dispatch gi
 ask with `factory ask`, then `factory ship <work> <lane> --drain-go "<who, when>"`. Every agent you start is a visible Herdr agent (the tool does
 this); never do lane work in hidden subagents.
 
+A lane that connects a repo to a deploy service is done only when the next ordinary merge deploys by
+itself: read the deploy's status text, not its check mark (Railway marked skipped engine-worker deploys
+green, December 31, 2026). A manual first deploy proves nothing about the next one.
+
 Turn every Done-means line into a checked item in the first week and update it at each merge;
 a line nobody tracks gets missed until the final report (the search check, December 21, 2026).
 
