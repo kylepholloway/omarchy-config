@@ -1084,7 +1084,9 @@ def cmd_status(a):
     # say so at every check-in. Unstarted lanes are otherwise hidden, and slots sat empty for hours.
     merged = {l for l, x in states.items() if (x.get("ship") or {}).get("status") in ("merged", "kyle")}
     going = [l for l, x in states.items() if active(x)]
+    # Dropped and paused lanes are never ready (Dec 31: a dropped lane was offered for a free slot).
     ready = [l for l, x in states.items() if not started(x) and l not in merged
+             and not x.get("dropped") and not x.get("paused")
              and all(d in merged for d in x.get("after", []) if d in states)]
     if ready and len(going) < max_active(w):
         shown.append(f"\n  free slot ({len(going)} of {max_active(w)} active): launch {', '.join(sorted(ready))}")
