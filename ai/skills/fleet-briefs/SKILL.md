@@ -227,6 +227,9 @@ every time.
 - Every API the brief names from another lane's message is checked against the file at the pinned
   base, and every file the brief names outside the repository checkout is copied into `.fleet/context/`; run `ls` on each staged path before launch. The launcher copies this lane's earlier results into `.fleet/context/results/`. A build blocked on
   a misnamed export, and on December 18 a build ran four times with its brief file missing.
+- Every GitHub read the brief asks for (open issues for a duplicate search, PR comments, CI logs) is
+  exported into `.fleet/context/` first with `gh`, as JSON. A Codex builder can't reach the API: an
+  audit review blocked on its issue search (January 1, 2027).
 
 ## From the dependency cleanup fleet (December 18, 2026)
 
